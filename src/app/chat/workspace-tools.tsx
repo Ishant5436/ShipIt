@@ -180,7 +180,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
               >
                 <span aria-hidden="true" className="flex h-4 items-center gap-1">
                   <Icon className="size-4" />
-                  {badge ? <span data-alert={badge.alert ? "true" : undefined} className="shipit-tool-badge rounded-full px-1 text-[11px] leading-4 tabular-nums">{badge.number}</span> : null}
+                  {badge ? <span data-alert={badge.alert ? "true" : undefined} className="shipit-tool-badge rounded-full px-1 text-[10px] leading-4 tabular-nums">{badge.number}</span> : null}
                 </span>
                 <span>{label}</span>
                 {badge ? <span className="sr-only">, {badge.description}</span> : null}

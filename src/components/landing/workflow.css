@@ -13,7 +13,7 @@
   .workflow-header h2 {
     font-size: clamp(40px, 5.6vw, 76px);
     line-height: 1.05;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.055em;
   }
 
   .workflow-header p {
@@ -168,7 +168,7 @@
     margin-top: clamp(20px, 4vw, 54px);
     font-size: clamp(32px, 4.6vw, 70px);
     line-height: 1.08;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.055em;
     font-weight: 600;
   }
 

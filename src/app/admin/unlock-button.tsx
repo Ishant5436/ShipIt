@@ -27,7 +27,7 @@ export function UnlockButton({ userId }: { userId: string }) {
 
   return (
     <span className="flex items-center gap-2">
-      {error ? <span className="text-xs text-danger">{error}</span> : null}
+      {error ? <span className="text-xs text-brand">{error}</span> : null}
       <Button type="button" variant="secondary" disabled={busy} onClick={() => void unlock()}>
         {busy ? "Unlocking..." : "Unlock"}
       </Button>

@@ -70,7 +70,7 @@ export function SignupForm() {
         </Field>
       </div>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-2">I work as</legend>
+        <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-2">I work as</legend>
         <div className="flex flex-wrap gap-2">
           {SIGNUP_ROLE_CHOICES.map((r) => (
             <label key={r.id} className="shipit-auth-role">

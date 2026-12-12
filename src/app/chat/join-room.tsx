@@ -128,7 +128,7 @@ export function JoinRoomForm({ onJoined, autoFocus = false }: { onJoined?: () =>
 
   return (
     <form ref={wrap} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
-      <p id={labelId} className="text-center font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#50676f]">
+      <p id={labelId} className="text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-[#50676f]">
         Room code
       </p>
       <CodeInput value={code} onChange={setCode} labelId={labelId} />

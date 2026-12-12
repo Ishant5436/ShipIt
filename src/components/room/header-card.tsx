@@ -7,7 +7,7 @@ import { ROLE_LABEL } from "@/lib/types";
 import { useRoom } from "./room-context";
 import { Time, relTime } from "./time";
 
-/** Title with the destination as the teal accent. */
+/** Title with the destination as the serif italic accent. */
 function TitleWithAccent({ title, destination }: { title: string; destination: string }) {
   const key = destination.split(",")[0]?.trim() ?? "";
   const at = key ? title.toLowerCase().indexOf(key.toLowerCase()) : -1;
@@ -30,7 +30,7 @@ function TitleWithAccent({ title, destination }: { title: string; destination: s
 function Fact({ label, alert, children }: { label: string; alert?: boolean; children: ReactNode }) {
   return (
     <div className="shipit-room-fact min-w-0 px-4 py-3.5" data-alert={alert ? "true" : undefined}>
-      <dt className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#9fd0d8]">{label}</dt>
+      <dt className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-[#9fd0d8]">{label}</dt>
       <dd className="mt-2 text-sm font-semibold text-[#faf8f3] sm:text-[15px]">{children}</dd>
     </div>
   );
@@ -163,7 +163,7 @@ export function RoomHeader() {
             <TriangleExclamationPoint className={cx("mt-0.5 h-4 w-4 shrink-0", h.band === "red" ? "text-[#f8c9c4]" : "text-[#f5d9a8]")} aria-hidden />
           ) : null}
           <div className="min-w-0">
-            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#9fd0d8]">Suggested action</p>
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-[#9fd0d8]">Suggested action</p>
             <p className="mt-1 break-words">{h.suggestedAction}</p>
           </div>
         </div>

@@ -52,7 +52,10 @@ export default async function ChatPage({
         <div className="mx-auto flex min-h-14 w-full max-w-[100rem] items-center justify-between gap-2 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
             <Link href="/chat" aria-label="ShipIt conversations" className="inline-flex min-h-11 shrink-0 items-center gap-2.5 sm:gap-3">
-              <Logo />
+              <span aria-hidden className="grid size-8 place-items-center rounded-full bg-[#102f3d] text-[#e9dfcc] sm:size-10">
+                <Ship className="size-4 sm:size-5" strokeWidth={1.8} />
+              </span>
+              <Logo className="tracking-[0.38em]!" />
             </Link>
             <span className="hidden border-l border-[#e9dfcc] pl-4 text-sm font-medium text-[#50676f] md:inline">Shipment chat</span>
           </div>
@@ -71,7 +74,7 @@ export default async function ChatPage({
         <aside className="shipit-chat-inbox flex min-w-0 shrink-0 flex-col lg:min-h-0" aria-labelledby="conversations-title">
           <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2 sm:px-6 lg:px-5 lg:pt-6 lg:pb-5">
             <div className="min-w-0">
-              <h2 id="conversations-title" className="whitespace-nowrap font-display text-[1.5rem] leading-none text-[#102f3d] lg:text-[1.2rem]">Conversations</h2>
+              <h2 id="conversations-title" className="truncate font-display text-[1.5rem] leading-none text-[#102f3d] lg:text-[1.3rem]">Conversations</h2>
               <p className="mt-1.5 hidden text-xs text-[#50676f] lg:block">{total} {total === 1 ? "conversation" : "conversations"}</p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -183,11 +186,11 @@ function ConversationLink({ row, selected }: { row: ShipmentRow; selected: boole
             <ArrowRight className="size-3 shrink-0" aria-hidden />
             <span className="truncate">{destination}</span>
           </span>
-          <span className="mt-1 flex min-w-0 items-center gap-2 text-[11px] text-[#50676f]">
+          <span className="mt-1 flex min-w-0 items-center gap-2 text-[10px] text-[#50676f]">
             <span className="truncate font-mono tracking-wide">{shipment.code}</span>
             {shipment.status === "closed" ? <span className="shrink-0">Closed</span> : null}
             {openIssues > 0 ? (
-              <span title={`${openIssues} open ${openIssues === 1 ? "issue" : "issues"}`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#faead6] px-1.5 py-1 text-[11px] font-semibold leading-none text-[#764718]">
+              <span title={`${openIssues} open ${openIssues === 1 ? "issue" : "issues"}`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#faead6] px-1.5 py-1 text-[10px] font-semibold leading-none text-[#764718]">
                 <CircleAlert aria-hidden className="size-3" />
                 <span aria-hidden>{openIssues}</span>
                 <span className="sr-only">{openIssues === 1 ? "1 open issue" : `${openIssues} open issues`}</span>
@@ -222,7 +225,7 @@ function GuestConversationLink({ shipment, selected }: { shipment: Shipment; sel
             <ArrowRight className="size-3 shrink-0" aria-hidden />
             <span className="truncate">{destination}</span>
           </span>
-          <span className="mt-1 inline-flex rounded-full bg-[#f3ede1] px-1.5 py-0.5 text-[11px] font-semibold text-[#1f6773]">Guest · chat only</span>
+          <span className="mt-1 inline-flex rounded-full bg-[#f3ede1] px-1.5 py-0.5 text-[10px] font-semibold text-[#1f6773]">Guest · chat only</span>
         </span>
       </Link>
     </li>

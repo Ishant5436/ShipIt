@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Button, ButtonLink, Card, CardTitle, Field, Input, Select, Textarea } from "@/components/ui";
+import { Button, ButtonLink, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { INCOTERMS, MODES } from "./options";
 
 type FieldErrors = Record<string, string>;
@@ -20,7 +20,7 @@ export function ShipmentForm() {
 
   const fieldError = (name: string) =>
     errors[name] ? (
-      <span role="alert" className="text-xs text-danger">
+      <span role="alert" className="text-xs text-brand">
         {errors[name]}
       </span>
     ) : null;
@@ -78,9 +78,8 @@ export function ShipmentForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5">
-      <Card className="p-6 sm:p-7">
-        <CardTitle>Shipment basics</CardTitle>
+    <form onSubmit={submit} className="space-y-6">
+      <Card>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label="Title" hint="A short name your partners will recognise.">
@@ -125,8 +124,7 @@ export function ShipmentForm() {
         </div>
       </Card>
 
-      <Card className="p-6 sm:p-7">
-        <CardTitle>Dates</CardTitle>
+      <Card>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="ETD" hint="Estimated departure of the vessel, flight or truck.">
             <Input type="datetime-local" name="etd" required aria-invalid={invalid("etd")} />
@@ -139,8 +137,7 @@ export function ShipmentForm() {
         </div>
       </Card>
 
-      <Card className="p-6 sm:p-7">
-        <CardTitle>Values</CardTitle>
+      <Card>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Invoice value" hint="Shown to the exporter, customs broker and admin only.">
             <Input type="number" name="invoiceValue" inputMode="decimal" min="0" step="any" placeholder="48000" aria-invalid={invalid("invoiceValue")} />
@@ -164,16 +161,16 @@ export function ShipmentForm() {
       </Card>
 
       {formError ? (
-        <p role="alert" className="rounded-xl border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">
+        <p role="alert" className="rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-sm text-brand">
           {formError}
         </p>
       ) : null}
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-        <ButtonLink href="/dashboard" variant="secondary" className="min-h-12 px-6">
+        <ButtonLink href="/dashboard" variant="secondary">
           Cancel
         </ButtonLink>
-        <Button type="submit" disabled={busy} className="min-h-12 px-7">
+        <Button type="submit" disabled={busy}>
           {busy ? "Creating..." : "Create shipment"}
         </Button>
       </div>

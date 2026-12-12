@@ -36,8 +36,8 @@ export function ShareRoom() {
       {sharing.code ? (
         <>
           <div className="rounded-2xl border border-[#d9ccb3] bg-[#f3ede1] px-4 py-3">
-            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#1f6773]">Room code</p>
-            <p className="mt-1 font-[family-name:var(--landing-mono)] text-3xl font-medium tracking-[0.14em] text-[#102f3d]" aria-label={`Room code ${sharing.code.split("").join(" ")}`}>
+            <p className="font-[family-name:var(--landing-mono)] text-[10px] font-medium uppercase tracking-[0.2em] text-[#1f6773]">Room code</p>
+            <p className="mt-1 font-[family-name:var(--landing-mono)] text-3xl font-medium tracking-[0.18em] text-[#102f3d]" aria-label={`Room code ${sharing.code.split("").join(" ")}`}>
               {sharing.code}
             </p>
             <p className="mt-1 text-xs text-[#50676f]">
@@ -73,7 +73,7 @@ export function ShareRoom() {
 
       {sharing.guests.length > 0 ? (
         <div className="mt-4 border-t border-rose/60 pt-3">
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Guests</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Guests</p>
           <ul className="mt-2 divide-y divide-rose/60">
             {sharing.guests.map((g) => (
               <li key={g.id} className="flex min-w-0 items-center justify-between gap-2 py-2">
@@ -81,7 +81,7 @@ export function ShareRoom() {
                   <p className="truncate text-sm font-medium text-ink">{g.name}</p>
                   <p className="truncate text-xs text-muted">{g.email}</p>
                 </div>
-                <span className="shrink-0 rounded-full bg-[#f3ede1] px-2 py-0.5 text-[11px] font-semibold text-[#1f6773]">Chat only</span>
+                <span className="shrink-0 rounded-full bg-[#f3ede1] px-2 py-0.5 text-[10px] font-semibold text-[#1f6773]">Chat only</span>
                 <button
                   type="button"
                   aria-label={`Remove ${g.name} from the chat`}

@@ -70,9 +70,7 @@ export function HeroAuthLayout({
             <span aria-hidden className="shipit-auth-badge">
               <Ship className="size-[17px]" />
             </span>
-            <span>
-              shipit<span className="shipit-auth-dot">.</span>
-            </span>
+            SHIPIT.
           </Link>
           <Link href="/" className="shipit-auth-back">
             <ArrowLeft aria-hidden className="size-4" /> Back to home

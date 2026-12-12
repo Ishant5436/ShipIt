@@ -140,6 +140,24 @@
   background: #f0f7ed;
 }
 
+.shipit-chat-bubble[data-kind="gemini"] {
+  border-color: #cddcda;
+  border-left: 3px solid #527d82;
+  background: #f0f7f5;
+}
+
+.shipit-gemini-menu {
+  border-color: #cadcda;
+  background: #eef7f5;
+  color: #244f4a;
+}
+
+.shipit-gemini-toggle, .shipit-gemini-chip { color: #295d56; }
+.shipit-gemini-chip { background: #fff; border: 1px solid #d2e4df; }
+.shipit-gemini-toggle:hover, .shipit-gemini-toggle[aria-expanded="true"], .shipit-gemini-chip:hover {
+  background: #dceee8;
+}
+
 .shipit-chat-sender { color: #22604e; }
 
 .shipit-chat-marker {
@@ -208,7 +226,7 @@
 
 .shipit-tool-badge { background: #dcebe0; color: #285344; }
 .shipit-tool-tab[aria-selected="true"] .shipit-tool-badge { background: #cfe6d6; }
-.shipit-tool-content { max-height: min(42dvh, 24rem); }
+.shipit-tool-content { max-height: min(34dvh, 22rem); }
 
 .shipit-chat :where(button, a, [tabindex]):focus-visible {
   outline: 2px solid #2b765d;
@@ -221,6 +239,11 @@
 .shipit-chat .shipit-file-preview-action { color: #d0f0db; }
 .shipit-chat .shipit-file-preview-action:hover { background: #ffffff1a; color: #fff; }
 .shipit-chat .shipit-file-preview-action:focus-visible { outline-color: #d0f0db; }
+
+@media (max-width: 63.999rem) and (max-height: 37rem) {
+  .shipit-chat { min-height: 100dvh; height: auto; overflow: visible; }
+  .shipit-chat [role="log"] { min-height: 12rem; max-height: 45dvh; }
+}
 
 @media (min-width: 64rem) {
   .shipit-chat-inbox { border-right: 1px solid var(--chat-line); border-bottom: 0; }

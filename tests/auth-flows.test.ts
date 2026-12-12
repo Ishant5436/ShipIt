@@ -157,3 +157,33 @@ describe("password reset", () => {
     expect(JSON.stringify(rec)).not.toContain(raw);
   }, 30_000);
 });
+
+describe("shipment invitations", () => {
+  it("reuses an existing partnership with the same role and refuses to overwrite its role", async (test) => {
+    if (!mongoUp) test.skip();
+    const { createShipment, invitePartner } = await import("../src/lib/ops");
+    const { resolveMagicLink } = await import("../src/lib/access");
+    const c = await db.cols();
+    const user = {
+      _id: db.newId(), name: "Test exporter", email: "exporter-invite@example.com",
+      org: "Invite Test", role: "exporter" as const, createdAt: new Date(),
+    };
+    await c.users.insertOne(user);
+    const shipment = await createShipment(user, {
+      title: "Invite test", origin: "Mumbai", destination: "Hamburg", mode: "sea",
+      incoterm: "FOB", cargo: "Test cargo", etd: new Date(), cutoff: new Date(),
+      invoiceValue: null, freightRate: null, currency: "USD",
+    });
+    const context = { user, session: { uid: user._id, sid: null, exp: 1 }, member: null, role: user.role, shipment };
+    const input = { email: "invitee@example.com", name: "Invited partner", org: "Invite Test", role: "forwarder" as const };
+    const results = await Promise.all([invitePartner(context, input), invitePartner(context, input)]);
+    expect(results[0].partner._id).toBe(results[1].partner._id);
+    expect(results[0].delivery).toBe("link_only");
+    expect(results[0].url).not.toBe(results[1].url);
+
+    const link = await resolveMagicLink(new URL(results[0].url).pathname.split("/").at(-1)!);
+    expect(link).toMatchObject({ shipmentId: shipment._id, userId: results[0].partner._id, role: "forwarder" });
+    await expect(invitePartner(context, { ...input, role: "cha" })).rejects.toMatchObject({ status: 409 });
+    expect(await c.members.countDocuments({ shipmentId: shipment._id, userId: results[0].partner._id })).toBe(1);
+  });
+});

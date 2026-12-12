@@ -57,10 +57,10 @@ export function Conversation({ initial }: { initial: RoomData }) {
                 <span className="shipit-chat-health" data-health={health}>{HEALTH_LABEL[health]}</span>
               </div>
               <p className="shipit-chat-route mt-1 flex min-w-0 items-center gap-1.5 text-xs">
-                <span className="truncate">{shipment.origin}</span>
+                <span className="truncate">{shipment.origin.replace(/\s*\([A-Z0-9]+\)$/, "")}</span>
                 <ArrowRight aria-hidden className="size-3 shrink-0" />
                 <span className="sr-only">to</span>
-                <span className="truncate">{shipment.destination}</span>
+                <span className="truncate">{shipment.destination.replace(/\s*\([A-Z0-9]+\)$/, "")}</span>
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-3">

@@ -170,21 +170,16 @@ export async function invitePartner(
   const partner = await c.users.findOne({ email });
   if (!partner) throw new HttpError(500, "Could not create partner");
   if (partner.role === "admin") throw new HttpError(409, "That email belongs to a ShipIt admin");
-  // Never change an existing member's role through an invite (it could demote
-  // the exporter); re-inviting with the same role just sends a fresh link.
-  const existing = await c.members.findOne({ shipmentId: ctx.shipment._id, userId: partner._id });
-  if (existing && existing.role !== input.role) {
-    throw new HttpError(409, `${partner.name} is already on this shipment as ${ROLE_LABEL[existing.role]}`);
-  }
-  if (!existing) {
-    await c.members.insertOne({
-      _id: newId(),
-      shipmentId: ctx.shipment._id,
-      userId: partner._id,
-      role: input.role,
-      addedBy: ctx.user._id,
-      createdAt: now,
-    });
+  // The unique shipment/user key and insert-only role make concurrent invites
+  // safe. A fresh link can be issued to an existing member with the same role.
+  const membership = await c.members.findOneAndUpdate(
+    { shipmentId: ctx.shipment._id, userId: partner._id },
+    { $setOnInsert: { _id: newId(), role: input.role, addedBy: ctx.user._id, createdAt: now } },
+    { upsert: true, returnDocument: "after" },
+  );
+  if (!membership) throw new HttpError(500, "Could not add partner");
+  if (membership.role !== input.role) {
+    throw new HttpError(409, partner.name + " is already on this shipment as " + ROLE_LABEL[membership.role]);
   }
   const { url, link } = await issueMagicLink({
     shipmentId: ctx.shipment._id,
@@ -192,7 +187,7 @@ export async function invitePartner(
     role: input.role,
     createdBy: ctx.user._id,
   });
-  await sendEmail({
+  const mail = await sendEmail({
     to: email,
     subject: `${ctx.user.name} invited you to shipment ${ctx.shipment.code}`,
     text:
@@ -207,7 +202,8 @@ export async function invitePartner(
   });
   await publish(ctx.shipment._id, "member.added", partner._id);
   dispatch(ctx.shipment._id, { kind: "member.added", ref: partner._id, actorId: ctx.user._id });
-  return { partner, url, expiresAt: link.expiresAt };
+  const delivery = mail.provider === "outbox" ? "link_only" : mail.status === "sent" ? "sent" : "failed";
+  return { partner, url, expiresAt: link.expiresAt, delivery } as const;
 }
 
 /* ------------------------------------------------------------------ */

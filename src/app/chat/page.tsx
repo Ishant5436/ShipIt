@@ -36,7 +36,7 @@ export default async function ChatPage({
   const canCreate = user.role === "exporter" || user.role === "admin";
 
   return (
-    <div className="shipit-chat flex min-h-dvh flex-col lg:grid lg:h-dvh lg:min-h-0 lg:shrink-0 lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden">
+    <div className="shipit-chat flex h-dvh min-h-0 flex-col overflow-hidden lg:grid lg:shrink-0 lg:grid-rows-[auto_minmax(0,1fr)]">
       <header className="shipit-chat-topbar relative z-10 shrink-0">
         <div className="mx-auto flex min-h-14 w-full max-w-[100rem] items-center justify-between gap-2 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
@@ -59,7 +59,7 @@ export default async function ChatPage({
           </div>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-[100rem] min-w-0 flex-1 flex-col lg:grid lg:min-h-0 lg:grid-cols-[minmax(14rem,17.75rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+      <main className="mx-auto flex min-h-0 w-full max-w-[100rem] min-w-0 flex-1 flex-col lg:grid lg:min-h-0 lg:grid-cols-[minmax(14rem,17.75rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         <aside className="shipit-chat-inbox flex min-w-0 shrink-0 flex-col lg:min-h-0" aria-labelledby="conversations-title">
           <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2 sm:px-6 lg:px-5 lg:pt-6 lg:pb-5">
             <div className="min-w-0">
@@ -155,15 +155,16 @@ function ConversationLink({ row, selected }: { row: ShipmentRow; selected: boole
           <span className="mt-1 flex min-w-0 items-center gap-2 text-[10px] text-[#53695e]">
             <span className="truncate font-mono tracking-wide">{shipment.code}</span>
             {shipment.status === "closed" ? <span className="shrink-0">Closed</span> : null}
+            {openIssues > 0 ? (
+              <span title={`${openIssues} open ${openIssues === 1 ? "issue" : "issues"}`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#faead6] px-1.5 py-1 text-[10px] font-semibold leading-none text-[#764718]">
+                <CircleAlert aria-hidden className="size-3" />
+                <span aria-hidden>{openIssues}</span>
+                <span className="sr-only">{openIssues === 1 ? "1 open issue" : `${openIssues} open issues`}</span>
+              </span>
+            ) : null}
           </span>
         </span>
-        {openIssues > 0 ? (
-          <span title={`${openIssues} open ${openIssues === 1 ? "issue" : "issues"}`} className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-[#faead6] px-1.5 py-1 text-[10px] font-semibold leading-none text-[#764718]">
-            <CircleAlert aria-hidden className="size-3" />
-            <span aria-hidden>{openIssues}</span>
-            <span className="sr-only">{openIssues === 1 ? "1 open issue" : `${openIssues} open issues`}</span>
-          </span>
-        ) : null}
+
       </Link>
     </li>
   );

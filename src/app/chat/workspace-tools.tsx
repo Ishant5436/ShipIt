@@ -6,18 +6,19 @@ import { ArrowRight, ArrowUpRight, ClipboardList, Files, LayoutGrid, Route, User
 import { AskBox } from "@/components/room/chat";
 import { Documents } from "@/components/room/documents";
 import { IssuesPanel } from "@/components/room/issues";
+import { Partners } from "@/components/room/partners";
 import { useRoom } from "@/components/room/room-context";
 import { TasksPanel } from "@/components/room/tasks";
 import { Timeline } from "@/components/room/timeline";
 import { cx } from "@/components/ui";
 import type { FlowSection } from "@/lib/flows";
-import { ROLE_LABEL } from "@/lib/types";
 
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "documents", label: "Documents", icon: Files },
   { id: "tasks", label: "Tasks", icon: ClipboardList },
   { id: "milestones", label: "Milestones", icon: Route },
+  { id: "partners", label: "Partners", icon: Users },
 ] as const;
 
 export type WorkspaceTab = (typeof TABS)[number]["id"];
@@ -26,6 +27,7 @@ const toolForSection: Partial<Record<FlowSection, WorkspaceTab>> = {
   timeline: "milestones",
   documents: "documents",
   tasks: "tasks",
+  partners: "partners",
 };
 
 export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpen, onClose }: {
@@ -51,6 +53,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
       number: completedMilestones + "/" + room.milestones.length,
       description: completedMilestones + " of " + room.milestones.length + " complete",
     } : null,
+    partners: room.members.length > 0 ? { number: room.members.length, description: room.members.length + " partners" } : null,
   };
 
   function focusTab(tab: WorkspaceTab) {
@@ -93,6 +96,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
       </div>
     ),
     milestones: <Timeline workspace />,
+    partners: <Partners workspace />,
   };
 
   return (
@@ -108,7 +112,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
         }
       }}
     >
-      <div className="shipit-tool-mobile grid grid-cols-4 gap-1 px-3 py-1.5 lg:hidden" role="group" aria-label="Open a shipment tool">
+      <div className="shipit-tool-mobile grid grid-cols-5 gap-1 px-3 py-1.5 lg:hidden" role="group" aria-label="Open a shipment tool">
         {TABS.map(({ id: tab, label, icon: Icon }) => (
           <button
             key={tab}
@@ -129,7 +133,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
       </div>
       <div className="shipit-tool-header hidden shrink-0 px-3 pb-3 pt-4 lg:block xl:px-4">
         <h2 className="mb-3 px-1 text-sm font-bold tracking-tight text-[#193830]">Shipment tools</h2>
-        <div role="tablist" aria-label="Shipment tools" className="shipit-tool-tablist grid grid-cols-4 gap-1 rounded-xl p-1">
+        <div role="tablist" aria-label="Shipment tools" className="shipit-tool-tablist grid grid-cols-5 gap-1 rounded-xl p-1">
           {TABS.map(({ id: tab, label, icon: Icon }) => {
             const selected = active === tab;
             const badge = badges[tab];
@@ -199,7 +203,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
 
 function WorkspaceOverview({ onSelect }: { onSelect: (tab: WorkspaceTab) => void }) {
   const { room } = useRoom();
-  const { members, nextActions, shipment } = room;
+  const { nextActions, shipment } = room;
   const action = nextActions[0];
   const actionTab = action ? toolForSection[action.section] : undefined;
   const actionable = action && action.kind !== "wait" && action.kind !== "done";
@@ -231,29 +235,6 @@ function WorkspaceOverview({ onSelect }: { onSelect: (tab: WorkspaceTab) => void
 
       <AskBox workspace />
 
-      <section aria-label="Shipment partners" className="rounded-2xl border border-[#dbe5d9] bg-white p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <Users className="size-4 text-[#235748]" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-ink">Shipment partners</h3>
-        </div>
-        {members.length > 0 ? (
-          <ul className="grid gap-x-3 gap-y-2.5 min-[420px]:max-lg:grid-cols-2">
-            {members.map((member) => (
-              <li key={member.id} className="flex min-w-0 items-center gap-2.5">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full border border-[#d5e5d8] bg-[#eaf4eb] text-xs font-semibold text-[#235748]" aria-hidden="true">
-                  {member.name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("")}
-                </span>
-                <span className="min-w-0">
-                  <span className="block break-words text-sm font-medium text-ink">{member.name}{member.you ? " (you)" : ""}</span>
-                  <span className="block text-xs text-muted">{ROLE_LABEL[member.role]}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted">No shipment partners yet.</p>
-        )}
-      </section>
     </div>
   );
 }

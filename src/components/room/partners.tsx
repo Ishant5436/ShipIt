@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Check, Copy, LoaderCircle, UserPlus } from "lucide-react";
-import { Button, Card, CardTitle, Field, Input, Pill, SectionLabel, Select } from "@/components/ui";
+import { Button, Card, CardTitle, Field, Input, Pill, SectionLabel, Select, cx } from "@/components/ui";
 import { ROLE_LABEL } from "@/lib/types";
 import { apiPost } from "./api";
 import { ErrorLine, useAction, useRoom } from "./room-context";
@@ -12,12 +12,14 @@ const INVITE_ROLES = ["forwarder", "cha", "transporter"] as const;
 type InviteRole = (typeof INVITE_ROLES)[number];
 
 /** 06 / Partners: who is in the room, and for the exporter an invite form that returns a 72 h magic link. */
-export function Partners() {
+export function Partners({ workspace = false }: { workspace?: boolean } = {}) {
   const { room } = useRoom();
   return (
     <div>
-      <SectionLabel index="06">Partners</SectionLabel>
-      <Card className="mt-4">
+      {workspace ? null : <SectionLabel index="06">Partners</SectionLabel>}
+      {workspace && room.can.canInvite ? <InviteForm workspace /> : null}
+      <Card className={workspace && !room.can.canInvite ? "p-4" : "mt-4"}>
+        {workspace ? <CardTitle>Shipment partners</CardTitle> : null}
         <ul className="divide-y divide-rose/60">
           {room.members.map((m) => (
             <li key={m.id} className="flex min-w-0 items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
@@ -38,32 +40,34 @@ export function Partners() {
           ))}
         </ul>
       </Card>
-      {room.can.canInvite ? <InviteForm /> : null}
+      {!workspace && room.can.canInvite ? <InviteForm /> : null}
     </div>
   );
 }
 
-function InviteForm() {
+type InviteResult = { url: string; expiresAt: string; delivery: "sent" | "link_only" | "failed" };
+
+function InviteForm({ workspace = false }: { workspace?: boolean } = {}) {
   const { room } = useRoom();
   const action = useAction();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [org, setOrg] = useState("");
   const [role, setRole] = useState<InviteRole>("transporter");
-  const [invite, setInvite] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [invite, setInvite] = useState<InviteResult | null>(null);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setCopied(null);
     const ok = await action.run("invite", async () => {
-      const res = await apiPost<{ url: string; expiresAt: string }>(`/api/shipments/${room.shipment.id}/invites`, {
+      const res = await apiPost<InviteResult>(`/api/shipments/${room.shipment.id}/invites`, {
         email: email.trim(),
         name: name.trim(),
         org: org.trim(),
         role,
       });
-      setInvite({ url: res.url, expiresAt: res.expiresAt });
+      setInvite(res);
     });
     if (ok) {
       setEmail("");
@@ -83,17 +87,17 @@ function InviteForm() {
   };
 
   return (
-    <Card className="mt-4">
-      <CardTitle aside={<UserPlus className="h-4 w-4 text-brand" aria-hidden />}>Invite a partner</CardTitle>
-      <form onSubmit={(e) => void submit(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
+    <Card className={workspace ? "p-4" : "mt-4"}>
+      <CardTitle aside={<UserPlus className="size-4 text-[#24594b]" aria-hidden />}>Add partners</CardTitle>
+      <form onSubmit={(e) => void submit(e)} className={cx("grid grid-cols-1 gap-3 [&>*]:min-w-0", !workspace && "sm:grid-cols-2")}>
         <Field label="Email">
-          <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" autoComplete="off" />
+          <Input type="email" maxLength={254} required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" autoComplete="off" />
         </Field>
         <Field label="Name">
-          <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="off" />
+          <Input maxLength={80} required value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="off" />
         </Field>
         <Field label="Organisation">
-          <Input required value={org} onChange={(e) => setOrg(e.target.value)} placeholder="Company" autoComplete="off" />
+          <Input maxLength={120} required value={org} onChange={(e) => setOrg(e.target.value)} placeholder="Company" autoComplete="off" />
         </Field>
         <Field label="Role">
           <Select value={role} onChange={(e) => setRole(e.target.value as InviteRole)}>
@@ -104,10 +108,10 @@ function InviteForm() {
             ))}
           </Select>
         </Field>
-        <div className="sm:col-span-2">
-          <Button type="submit" disabled={action.busy} className="w-full sm:w-auto">
+        <div className={cx(!workspace && "sm:col-span-2")}>
+          <Button type="submit" disabled={action.busy} className={cx("w-full", workspace ? "shipit-chat-send" : "sm:w-auto")}>
             {action.busy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <UserPlus className="h-4 w-4" aria-hidden />}
-            Create magic link
+            {action.busy ? "Adding partner…" : "Add partner"}
           </Button>
           <ErrorLine message={action.error} />
         </div>
@@ -115,7 +119,12 @@ function InviteForm() {
 
       {invite ? (
         <div className="mt-4 rounded-xl border border-ok/40 bg-ok/5 p-3" aria-live="polite">
-          <p className="text-sm font-medium text-ink">Magic link ready</p>
+          <p className="text-sm font-medium text-ink">Partner added</p>
+          <p className="mt-1 text-xs text-muted">
+            {invite.delivery === "sent" ? "Invitation email sent. You can also share the link."
+              : invite.delivery === "failed" ? "Email could not be sent. Copy and share the link below."
+                : "Copy and share this invitation link."}
+          </p>
           <p className="mt-1 break-all rounded-lg border border-rose bg-white px-3 py-2 font-mono text-xs text-ink">{invite.url}</p>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <Button type="button" variant="secondary" onClick={() => void copy()}>

@@ -25,14 +25,20 @@ export async function sendEmail(msg: { to: string; subject: string; text: string
   if (!modes.resend) return rec;
 
   const resend = new Resend(env.resendKey);
-  const { error } = await resend.emails.send({
-    from: env.emailFrom,
-    to: msg.to,
-    subject: msg.subject,
-    text: msg.text,
-    ...(msg.html ? { html: msg.html } : {}),
-  });
-  const status: OutboxEmail["status"] = error ? "failed" : "sent";
-  await outbox.updateOne({ _id: rec._id }, { $set: { status, error: error?.message ?? null } });
-  return { ...rec, status, error: error?.message ?? null };
+  let failure: string | null;
+  try {
+    const { error } = await resend.emails.send({
+      from: env.emailFrom,
+      to: msg.to,
+      subject: msg.subject,
+      text: msg.text,
+      ...(msg.html ? { html: msg.html } : {}),
+    });
+    failure = error?.message ?? null;
+  } catch {
+    failure = "Could not reach the email provider.";
+  }
+  const status: OutboxEmail["status"] = failure === null ? "sent" : "failed";
+  await outbox.updateOne({ _id: rec._id }, { $set: { status, error: failure } });
+  return { ...rec, status, error: failure };
 }

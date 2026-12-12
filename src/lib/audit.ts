@@ -24,6 +24,7 @@ const AGENT_NAMES = {
   auditor: "Document Auditor",
   risk: "Risk agent",
   ask: "Ask ShipIt",
+  gemini: "Gemini",
 } as const;
 export type AgentName = keyof typeof AGENT_NAMES;
 

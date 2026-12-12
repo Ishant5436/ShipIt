@@ -9,10 +9,9 @@ import { FilePreview } from "./document-preview";
 import type { RoomDocument, RoomVersion } from "@/server/room";
 import { apiPost, uploadWithProgress } from "./api";
 import { ErrorLine, useAction, useRoom } from "./room-context";
+import { addToQueue, ALLOWED_MIME, MAX_FILES, repeatedTypes, sendable, type QueuedFile } from "./upload-queue";
 import { Time } from "./time";
 
-const MAX_BYTES = 4 * 1024 * 1024; // the hosting platform caps request bodies at 4.5 MB
-const ALLOWED_MIME = new Set(["application/pdf", "image/png", "image/jpeg"]);
 
 const FIELD_LABEL: Record<ExtractedFieldKey, string> = {
   consignee: "Consignee",
@@ -83,7 +82,7 @@ export function Documents({ workspace = false }: { workspace?: boolean } = {}) {
         <details className="mt-4 rounded-2xl border border-rose bg-paper px-4">
           <summary className="flex min-h-12 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-2 hover:text-brand">
             <Upload className="size-4" aria-hidden />
-            Upload a document
+            Upload documents
           </summary>
           <UploadForm workspace />
         </details>
@@ -95,83 +94,151 @@ export function Documents({ workspace = false }: { workspace?: boolean } = {}) {
 function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
   const { room, refresh } = useRoom();
   // Each role only gets the document types it is responsible for (lib/flows DOC_UPLOADERS).
-  const [type, setType] = useState<DocType>(room.can.uploadTypes[0] ?? "other");
-  const [file, setFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [defaultType, setDefaultType] = useState<DocType>(room.can.uploadTypes[0] ?? "other");
+  const [queue, setQueue] = useState<QueuedFile[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const uploading = progress !== null;
+
+  const toSend = sendable(queue);
+  const repeated = repeatedTypes(queue);
+  const update = (id: string, patch: Partial<QueuedFile>) =>
+    setQueue((q) => q.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+
+  const pick = (files: FileList | null) => {
+    const { queue: next, dropped } = addToQueue(queue, [...(files ?? [])], defaultType, () => crypto.randomUUID());
+    setQueue(next);
+    setNotice(dropped > 0 ? `Only ${MAX_FILES} files fit in one batch; ${dropped} left out.` : null);
+    // Clear the input so picking the same file again after removing it still fires onChange.
+    if (inputRef.current) inputRef.current.value = "";
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!file || uploading) return;
-    if (!ALLOWED_MIME.has(file.type)) return setError("Only PDF, PNG or JPEG files are accepted.");
-    if (file.size > MAX_BYTES) return setError("That file is larger than 4 MB.");
-    setError(null);
-    setProgress(0);
-    try {
-      const form = new FormData();
-      form.set("type", type);
-      form.set("file", file);
-      await uploadWithProgress(`/api/shipments/${room.shipment.id}/documents`, form, setProgress);
-      setFile(null);
-      if (inputRef.current) inputRef.current.value = "";
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
-    } finally {
-      setProgress(null);
+    if (busy || toSend.length === 0) return;
+    setBusy(true);
+    setNotice(null);
+    let failed = 0;
+    // One request per file: the host caps each request at 4.5 MB, and one bad
+    // file must not stop the rest.
+    for (const item of toSend) {
+      update(item.id, { status: "uploading", progress: 0, error: null });
+      try {
+        const form = new FormData();
+        form.set("type", item.type);
+        form.set("file", item.file);
+        await uploadWithProgress(`/api/shipments/${room.shipment.id}/documents`, form, (progress) =>
+          update(item.id, { progress }),
+        );
+        update(item.id, { status: "done", progress: 100 });
+      } catch (err) {
+        failed++;
+        update(item.id, { status: "failed", error: err instanceof Error ? err.message : "Upload failed" });
+      }
     }
+    await refresh();
+    // Uploaded files now show in the list below, so only failures stay queued.
+    setQueue((q) => q.filter((item) => item.status !== "done"));
+    if (failed > 0) setNotice(`${failed} of ${toSend.length} files did not upload. Fix or remove them, then try again.`);
+    setBusy(false);
   };
 
   const form = (
-      <form onSubmit={(e) => void submit(e)} className={cx("grid grid-cols-1 gap-3 [&>*]:min-w-0", workspace ? "pb-4" : "sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]")}>
-        <Field label="Type">
-          <Select value={type} onChange={(e) => setType(e.target.value as DocType)} disabled={uploading}>
-            {room.can.uploadTypes.map((t) => (
-              <option key={t} value={t}>
-                {DOC_LABEL[t]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="File" hint="PDF, PNG or JPEG, up to 4 MB. Uploading the same type again adds a new version.">
-          <Input
-            ref={inputRef}
-            type="file"
-            accept="application/pdf,image/png,image/jpeg"
-            disabled={uploading}
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setError(null);
-            }}
-            className="file:mr-3 file:rounded-full file:border-0 file:bg-cream file:px-3 file:py-1 file:text-sm file:font-medium file:text-ink-2"
-          />
-        </Field>
-        <div className={workspace ? undefined : "sm:col-span-2"}>
-          {uploading ? (
-            <div className="mb-3" aria-live="polite">
-              <div className="mb-1 flex justify-between text-xs text-ink-2">
-                <span>{progress >= 100 ? "Processing..." : "Uploading..."}</span>
-                <span className="font-mono">{progress}%</span>
+    <form onSubmit={(e) => void submit(e)} className={cx("grid grid-cols-1 gap-3 [&>*]:min-w-0", workspace ? "pb-4" : "sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]")}>
+      <Field label="Type for new files">
+        <Select value={defaultType} onChange={(e) => setDefaultType(e.target.value as DocType)} disabled={busy}>
+          {room.can.uploadTypes.map((t) => (
+            <option key={t} value={t}>
+              {DOC_LABEL[t]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Files" hint={`PDF, PNG or JPEG, up to 4 MB each, ${MAX_FILES} at a time. Uploading a type again adds a new version.`}>
+        <Input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept="application/pdf,image/png,image/jpeg"
+          disabled={busy}
+          onChange={(e) => pick(e.target.files)}
+          className="file:mr-3 file:rounded-full file:border-0 file:bg-cream file:px-3 file:py-1 file:text-sm file:font-medium file:text-ink-2"
+        />
+      </Field>
+
+      {queue.length > 0 ? (
+        <ul className={cx("space-y-2", !workspace && "sm:col-span-2")} aria-label="Files to upload">
+          {queue.map((item) => (
+            <li key={item.id} className="rounded-xl border border-rose bg-paper px-3 py-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <FileText className="h-4 w-4 shrink-0 text-brand" aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink" title={item.file.name}>
+                  {item.file.name}
+                </span>
+                <span className="shrink-0 font-mono text-xs text-muted">{formatSize(item.file.size)}</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-rose/60">
-                <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${progress}%` }} />
+              <div className="mt-2 flex min-w-0 items-center gap-2">
+                <Select
+                  aria-label={`Document type for ${item.file.name}`}
+                  value={item.type}
+                  onChange={(e) => update(item.id, { type: e.target.value as DocType })}
+                  disabled={busy || item.status === "done"}
+                  className="min-w-0 flex-1 py-1.5"
+                >
+                  {room.can.uploadTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {DOC_LABEL[t]}
+                    </option>
+                  ))}
+                </Select>
+                {item.status === "done" ? (
+                  <Check className="h-4 w-4 shrink-0 text-ok" aria-label="Uploaded" />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setQueue((q) => q.filter((x) => x.id !== item.id))}
+                    disabled={busy}
+                    className="grid size-8 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-cream hover:text-danger disabled:opacity-40"
+                    aria-label={`Remove ${item.file.name}`}
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                )}
               </div>
-            </div>
-          ) : null}
-          <Button type="submit" disabled={!file || uploading} className="w-full sm:w-auto">
-            {uploading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
-            {uploading ? "Uploading" : "Upload"}
-          </Button>
-          <ErrorLine message={error} />
-        </div>
-      </form>
+              {item.status === "uploading" ? (
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-rose/60" aria-live="polite">
+                  <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${item.progress}%` }} />
+                </div>
+              ) : null}
+              {item.error ? <p className="mt-1 text-xs text-danger">{item.error}</p> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className={workspace ? undefined : "sm:col-span-2"}>
+        {repeated.length > 0 ? (
+          <p className="mb-2 text-xs text-ink-2">
+            {repeated.map((t) => DOC_LABEL[t]).join(", ")}: more than one file is set to this type, so the later file
+            becomes the newest version.
+          </p>
+        ) : null}
+        <Button type="submit" disabled={busy || toSend.length === 0} className="w-full sm:w-auto">
+          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
+          {busy
+            ? "Uploading"
+            : toSend.length > 1
+              ? `Upload ${toSend.length} files`
+              : "Upload"}
+        </Button>
+        <ErrorLine message={notice} />
+      </div>
+    </form>
   );
 
   return workspace ? form : (
     <Card className="mt-4">
-      <CardTitle>Upload a document</CardTitle>
+      <CardTitle>Upload documents</CardTitle>
       {form}
     </Card>
   );

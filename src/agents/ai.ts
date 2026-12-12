@@ -9,9 +9,8 @@ import { env, modes } from "@/lib/env";
  * outcomes: callers use the model for extraction and wording only and fall
  * back to the rules in rules.ts / lib/health.ts when it is unavailable.
  *
- * The model id comes only from env.aiModel (ANTHROPIC_MODEL). The SDK client
- * retries 3 times on transient errors; after that the call throws and the
- * caller falls back (SRS guardrail).
+ * A configured Gemini key selects Gemini. Otherwise the Anthropic SDK uses
+ * its configured model and retries transient errors before the caller falls back.
  */
 
 export class AiError extends Error {}
@@ -22,7 +21,7 @@ function getClient(): Anthropic {
   return client;
 }
 
-/** True when both ANTHROPIC_API_KEY and ANTHROPIC_MODEL are set. */
+/** True when a hosted provider is configured. */
 export const aiAvailable = (): boolean => modes.ai;
 
 export const errorText = (err: unknown): string => {
@@ -106,8 +105,90 @@ async function runOneTool(use: Anthropic.ToolUseBlock, handlers: Record<string, 
   }
 }
 
+type GeminiPart = {
+  text?: string;
+  thought?: boolean;
+  inlineData?: { mimeType: string; data: string };
+  functionCall?: { name: string; args?: Record<string, unknown>; id?: string };
+  functionResponse?: { name: string; response: Record<string, unknown>; id?: string };
+};
+
+type GeminiContent = { role: "user" | "model"; parts: GeminiPart[] };
+
+function geminiUserParts(user: ToolLoopOptions["user"]): GeminiPart[] {
+  if (typeof user === "string") return [{ text: user }];
+  return user.map((part) => {
+    if (part.type === "text") return { text: part.text };
+    if ((part.type === "image" || part.type === "document") && part.source.type === "base64") {
+      return { inlineData: { mimeType: part.source.media_type, data: part.source.data } };
+    }
+    throw new AiError("Gemini received an unsupported input block");
+  });
+}
+
+async function runGeminiToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult> {
+  const contents: GeminiContent[] = [{ role: "user", parts: geminiUserParts(opts.user) }];
+  const functionDeclarations = (opts.tools ?? []).map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    parametersJsonSchema: tool.input_schema,
+  }));
+  const handlers = opts.handlers ?? {};
+  const maxTurns = opts.maxTurns ?? 6;
+  const signal = AbortSignal.timeout(30_000);
+  const model = encodeURIComponent(env.geminiModel);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  let toolCalls = 0;
+
+  for (let turn = 1; turn <= maxTurns; turn++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": env.geminiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: opts.system }] },
+        contents,
+        generationConfig: { maxOutputTokens: opts.maxTokens ?? 16000 },
+        ...(functionDeclarations.length > 0 ? { tools: [{ functionDeclarations }] } : {}),
+      }),
+      signal,
+      redirect: "error",
+    });
+    if (!res.ok) throw new AiError(`Gemini request failed (HTTP ${res.status})`);
+
+    const body: { candidates?: { finishReason?: string; content?: GeminiContent }[] } = await res.json();
+    const candidate = body.candidates?.[0];
+    const parts = candidate?.content?.parts;
+    if (!parts?.length || (candidate?.finishReason && candidate.finishReason !== "STOP")) {
+      throw new AiError("Gemini did not complete its response");
+    }
+    const calls = parts.flatMap((part) => part.functionCall ? [part.functionCall] : []);
+    if (calls.length === 0) {
+      const text = parts.filter((part) => !part.thought).map((part) => part.text ?? "").join("").trim();
+      return { text, turns: turn, toolCalls };
+    }
+
+    // Keep the original parts, including Google's thought signatures, for the next turn.
+    contents.push({ role: "model", parts });
+    const results: GeminiPart[] = [];
+    for (const call of calls) {
+      toolCalls += 1;
+      const handler = Object.hasOwn(handlers, call.name) ? handlers[call.name] : undefined;
+      let response: Record<string, unknown>;
+      try {
+        if (!handler) throw new AiError("Unknown tool");
+        response = { output: JSON.parse(await handler(call.args ?? {})) };
+      } catch {
+        response = { error: "Tool call failed. Check the tool name and arguments." };
+      }
+      results.push({ functionResponse: { name: call.name, id: call.id, response } });
+    }
+    contents.push({ role: "user", parts: results });
+  }
+  throw new AiError(`Gemini did not finish within ${maxTurns} turns`);
+}
+
 /**
- * Manual tool-use loop with tool_choice auto. stop_reason is checked before any
+ * Manual Anthropic tool-use loop with tool_choice auto. stop_reason is checked before any
  * content is read. All tool_results for one assistant turn go back in ONE user
  * message. Throws AiError on refusal, truncation or running out of turns, and
  * lets SDK errors (after the 3 retries) propagate; callers treat any throw as
@@ -115,6 +196,8 @@ async function runOneTool(use: Anthropic.ToolUseBlock, handlers: Record<string, 
  */
 export async function runToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult> {
   if (!modes.ai) throw new AiError("AI mode is not configured");
+  if (env.geminiKey) return runGeminiToolLoop(opts);
+
   const tools = opts.tools ?? [];
   const handlers = opts.handlers ?? {};
   const maxTurns = opts.maxTurns ?? 6;

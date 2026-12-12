@@ -9,10 +9,10 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "seed": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed.ts",
     "db:start": "mkdir -p .data/db && mongod --dbpath ./.data/db --port 27017 --bind_ip 127.0.0.1",
-    "tick": "tsx --env-file-if-exists=.env.local scripts/tick.ts",
-    "digest": "tsx --env-file-if-exists=.env.local scripts/digest.ts"
+    "tick": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/tick.ts",
+    "digest": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/digest.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

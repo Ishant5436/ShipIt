@@ -33,8 +33,14 @@ are set (see `.env.example`):
 | File storage | `./.data/uploads` | Supabase Storage (private bucket) |
 | Realtime | in-process events + SSE | Supabase Realtime Broadcast |
 | Email | outbox at `/dev/outbox` | Resend |
-| AI agents | rules | Anthropic API (`ANTHROPIC_API_KEY` + `ANTHROPIC_MODEL`) |
+| AI agents | rules | Gemini API (`GEMINI_API_KEY`, optional `GEMINI_MODEL`) or Anthropic API (`ANTHROPIC_API_KEY` + `ANTHROPIC_MODEL`) |
 | Map tiles | OpenStreetMap | `NEXT_PUBLIC_MAP_TILE_URL` |
+
+Set `GEMINI_API_KEY` in your private `.env` or `.env.local` file, then start the
+app. If both files define the key, `.env.local` takes precedence. Gemini is used
+when its key is configured. The default model is Gemini 3.5 Flash-Lite and can
+be overridden with `GEMINI_MODEL`. Enabling a hosted model sends agent inputs to
+that provider, including PDFs or images submitted for document extraction.
 
 ## Demo data
 

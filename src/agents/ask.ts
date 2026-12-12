@@ -93,7 +93,9 @@ async function modelAnswer(ctx: MemberContext, question: string): Promise<string
           title: i.title,
           severity: i.severity,
           status: i.status,
-          detail: i.detail,
+          detail: i.field === "invoice_value" && !canSee(role, "invoiceValue")
+            ? "The details of this invoice value mismatch are restricted to authorized roles."
+            : scrub(i.detail),
           proposedChange: i.proposedChange ? { field: i.proposedChange.field, status: i.proposedChange.status } : null,
         }));
       }
@@ -114,7 +116,7 @@ async function modelAnswer(ctx: MemberContext, question: string): Promise<string
     schema: z.object({ limit: z.number().int().min(1).max(40) }),
     run: async ({ limit }) => {
       const events = await c.audit.find({ shipmentId }).sort({ at: -1 }).limit(limit).toArray();
-      return events.map((e) => ({ at: e.at.toISOString(), by: e.actor.name, action: e.action, detail: e.detail }));
+      return events.map((e) => ({ at: e.at.toISOString(), by: e.actor.name, action: e.action }));
     },
   });
 

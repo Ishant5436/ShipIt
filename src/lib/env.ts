@@ -15,6 +15,8 @@ export const env = {
   supabaseBucket: process.env.SUPABASE_BUCKET ?? "shipment-docs",
   resendKey: process.env.RESEND_API_KEY ?? "",
   emailFrom: process.env.EMAIL_FROM ?? "ShipIt <onboarding@resend.dev>",
+  geminiKey: process.env.GEMINI_API_KEY?.trim() ?? "",
+  geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
   anthropicKey: process.env.ANTHROPIC_API_KEY ?? "",
   aiModel: process.env.ANTHROPIC_MODEL ?? "",
 };
@@ -49,6 +51,6 @@ export const modes = {
   supabase: Boolean(env.supabaseUrl && env.supabaseServiceKey),
   supabaseAuth: Boolean(env.supabaseUrl && env.supabaseAnonKey),
   resend: Boolean(env.resendKey),
-  /** Agents use the hosted model only when both key and model id are set. */
-  ai: Boolean(env.anthropicKey && env.aiModel),
+  /** Gemini takes precedence when configured. Anthropic also requires its model ID. */
+  ai: Boolean(env.geminiKey || (env.anthropicKey && env.aiModel)),
 };

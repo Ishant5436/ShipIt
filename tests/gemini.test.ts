@@ -74,6 +74,59 @@ describe("Gemini agent provider", () => {
     ]);
   });
 
+  it("retries a rate limit after the wait Google asks for, but not a daily quota", async () => {
+    const { runToolLoop } = await import("@/agents/ai");
+    const limited = (delay: string) =>
+      Response.json({ error: { code: 429, details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: delay }] } }, { status: 429 });
+    const ok = () => Response.json({ candidates: [{ finishReason: "STOP", content: { role: "model", parts: [{ text: "Read." }] } }] });
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(limited("0.01s")).mockResolvedValueOnce(ok());
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(runToolLoop({ system: "s", user: "u", retries: 2 })).resolves.toMatchObject({ text: "Read." });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const daily = vi.fn<typeof fetch>().mockResolvedValue(limited("3600s"));
+    vi.stubGlobal("fetch", daily);
+    await expect(runToolLoop({ system: "s", user: "u", retries: 2 })).rejects.toThrow(/HTTP 429/);
+    expect(daily).toHaveBeenCalledTimes(1);
+
+    const noRetry = vi.fn<typeof fetch>().mockResolvedValueOnce(limited("0.01s"));
+    vi.stubGlobal("fetch", noRetry);
+    await expect(runToolLoop({ system: "s", user: "u" })).rejects.toThrow(/HTTP 429/);
+    expect(noRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops after the tool call when stopWhen says so, without a second request", async () => {
+    const { defineTool, runToolLoop, toolkit } = await import("@/agents/ai");
+    let got: unknown = null;
+    const record = defineTool({
+      name: "record",
+      description: "Record",
+      properties: { n: { type: "number" } },
+      required: ["n"],
+      schema: z.object({ n: z.number() }),
+      run: (input) => {
+        got = input;
+        return { ok: true };
+      },
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      candidates: [{ finishReason: "STOP", content: { role: "model", parts: [{ functionCall: { name: "record", args: { n: 3480 } } }] } }],
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(runToolLoop({ system: "s", user: "u", ...toolkit(record), stopWhen: () => got !== null })).resolves.toMatchObject({ toolCalls: 1 });
+    expect(got).toEqual({ n: 3480 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the finish reason when a reply is cut off", async () => {
+    const { runToolLoop } = await import("@/agents/ai");
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      candidates: [{ finishReason: "MALFORMED_FUNCTION_CALL", content: { role: "model", parts: [] } }],
+    })));
+    await expect(runToolLoop({ system: "s", user: "u" })).rejects.toThrow("Gemini did not complete its response (MALFORMED_FUNCTION_CALL)");
+  });
+
   it("keeps rules mode available with neither provider configured", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
     vi.stubEnv("ANTHROPIC_API_KEY", "");

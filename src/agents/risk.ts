@@ -94,6 +94,7 @@ async function phraseAction(shipment: Shipment, result: HealthResult, facts: unk
     tools,
     handlers,
     maxTurns: 5,
+    retries: 2,
   });
   if (!box.value) throw new Error("The model did not call suggest_action");
   return scrubRestricted(box.value, [shipment.invoiceValue, shipment.freightRate]);

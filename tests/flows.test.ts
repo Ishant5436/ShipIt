@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { canUpload, milestoneBlocker, nextActions, uploadableTypes, type FlowFacts, type FlowMilestone } from "../src/lib/flows";
+import {
+  canAskReread,
+  canUpload,
+  milestoneBlocker,
+  nextActions,
+  rereadAllowed,
+  uploadableTypes,
+  wrongType,
+  type FlowFacts,
+  type FlowMilestone,
+} from "../src/lib/flows";
 import { MILESTONES, type DocType, type Role } from "../src/lib/types";
 
 const now = new Date("2026-12-01T10:00:00Z");
@@ -165,5 +175,32 @@ describe("next actions per actor", () => {
   it("never returns more than four actions", () => {
     const tasks = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, title: `Task ${i}`, assigneeRole: "cha" as Role, status: "open" as const, dueAt: hours(i) }));
     expect(nextActions("cha", facts({ tasks })).length).toBe(4);
+  });
+});
+
+describe("reading a document again", () => {
+  const at = (min: number) => new Date(now.getTime() - min * 60_000);
+  it("is offered after Needs review, a failed read, or a read cut off for 2+ minutes", () => {
+    expect(rereadAllowed({ extraction_status: "needs_review", createdAt: at(0) }, now)).toBe(true);
+    expect(rereadAllowed({ extraction_status: "failed", createdAt: at(0) }, now)).toBe(true);
+    expect(rereadAllowed({ extraction_status: "pending", createdAt: at(30), readStartedAt: at(1) }, now)).toBe(false);
+    expect(rereadAllowed({ extraction_status: "pending", createdAt: at(30), readStartedAt: at(3) }, now)).toBe(true);
+    expect(rereadAllowed({ extraction_status: "pending", createdAt: at(5) }, now)).toBe(true);
+    expect(rereadAllowed({ extraction_status: "done", createdAt: at(60) }, now)).toBe(false);
+  });
+
+  it("may be asked by the exporter or the role that uploads that type", () => {
+    expect(canAskReread("exporter", "bill_of_lading")).toBe(true);
+    expect(canAskReread("forwarder", "bill_of_lading")).toBe(true);
+    expect(canAskReread("forwarder", "commercial_invoice")).toBe(false);
+    expect(canAskReread("transporter", "other")).toBe(false);
+  });
+
+  it("flags a file read as another type, never for 'other'", () => {
+    expect(wrongType("packing_list", "commercial_invoice")).toBe(true);
+    expect(wrongType("packing_list", "packing_list")).toBe(false);
+    expect(wrongType("packing_list", "other")).toBe(false);
+    expect(wrongType("other", "commercial_invoice")).toBe(false);
+    expect(wrongType("packing_list", null)).toBe(false);
   });
 });

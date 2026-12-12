@@ -49,10 +49,22 @@ export function FieldsReview({ doc, version: v }: { doc: RoomDocument; version: 
   }
 
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setD((p) => ({ ...p, [k]: e.target.value }));
-  const toNum = (s: string) => (s.trim() === "" ? null : Number(s.replace(/,/g, "")));
+  // Thousands commas and spaces are allowed ("3,480.50"); anything else is refused,
+  // so a typo such as "3480 kg" is never saved as an empty field.
+  const toNum = (s: string) => (s.trim() === "" ? null : Number(s.replace(/[,\s]/g, "")));
+  const NUMBER_FIELDS: Array<[keyof Draft, string]> = [
+    ["gross_weight_kg", "Gross weight"],
+    ["net_weight_kg", "Net weight"],
+    ["package_count", "Package count"],
+    ...(showInvoiceValue ? [["invoice_value", "Invoice value"] as [keyof Draft, string]] : []),
+  ];
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    const bad = NUMBER_FIELDS.find(([k]) => {
+      const n = toNum(d[k]);
+      return n !== null && !Number.isFinite(n);
+    });
     const body = {
       consignee: d.consignee.trim() || null,
       hs_code: d.hs_code.trim() || null,
@@ -62,7 +74,10 @@ export function FieldsReview({ doc, version: v }: { doc: RoomDocument; version: 
       incoterm: d.incoterm.trim().toUpperCase() || null,
       ...(showInvoiceValue ? { invoice_value: toNum(d.invoice_value) } : {}),
     };
-    void action.run("fields", () => apiPost(`/api/shipments/${room.shipment.id}/versions/${v.id}/fields`, body));
+    void action.run("fields", async () => {
+      if (bad) throw new Error(`${bad[1]} must be a number, for example 3480.5`);
+      return apiPost(`/api/shipments/${room.shipment.id}/versions/${v.id}/fields`, body);
+    });
   }
 
   return (

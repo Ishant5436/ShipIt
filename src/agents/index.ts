@@ -2,7 +2,7 @@ import type { AgentName } from "@/lib/audit";
 import { cols } from "@/lib/db";
 import type { AgentTrigger } from "@/lib/ops";
 import { reportAgentError } from "./ai";
-import { runAuditor } from "./auditor";
+import { recoverStaleReads, runAuditor } from "./auditor";
 import { runCoordinator } from "./coordinator";
 import { runRisk } from "./risk";
 
@@ -36,9 +36,14 @@ export async function runAgents(shipmentId: string, trigger: AgentTrigger): Prom
   const shipment = await shipments.findOne({ _id: shipmentId }, { projection: { status: 1 } });
   if (!shipment || shipment.status === "closed") return;
 
-  // A new upload, or a person confirming a version's fields, sends the Auditor in.
-  const versionId = trigger.kind === "document.uploaded" || trigger.kind === "document.reviewed" ? trigger.ref : undefined;
+  // A new upload, a read asked for again, or a person confirming a version's fields, sends the Auditor in.
+  const readsVersion = trigger.kind === "document.uploaded" || trigger.kind === "document.reread" || trigger.kind === "document.reviewed";
+  const versionId = readsVersion ? trigger.ref : undefined;
   if (versionId) await guarded(shipmentId, "auditor", "runAuditor", () => runAuditor(shipmentId, versionId));
+  // Any activity on the shipment (and the 30-minute tick) also restarts reads cut off by a restart.
+  await guarded(shipmentId, "auditor", "recoverStaleReads", async () => {
+    await recoverStaleReads(shipmentId);
+  });
   await guarded(shipmentId, "coordinator", "runCoordinator", () => runCoordinator(shipmentId, trigger));
   await guarded(shipmentId, "risk", "runRisk", () => runRisk(shipmentId));
 }

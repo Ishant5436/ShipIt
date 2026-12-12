@@ -47,8 +47,14 @@ export function nextPendingMilestone<M extends FlowMilestone>(milestones: M[]): 
   return [...milestones].sort((a, b) => a.order - b.order).find((m) => m.status === "pending") ?? null;
 }
 
-type DocumentGateState = { rejectedDocTypes?: readonly DocType[]; hasOpenMismatch?: boolean };
-type DocumentBlocker = { kind: "mismatch" } | { kind: "missing" | "rejected"; type: DocType };
+type DocumentGateState = {
+  rejectedDocTypes?: readonly DocType[];
+  /** Any open document mismatch: blocks customs clearance. */
+  hasOpenMismatch?: boolean;
+  /** An open invoice vs bill of lading mismatch: blocks issuing the B/L. */
+  hasOpenBlMismatch?: boolean;
+};
+type DocumentBlocker = { kind: "mismatch" | "bl_mismatch" } | { kind: "missing" | "rejected"; type: DocType };
 
 export function typesWithRejectedCurrentVersion(
   documents: readonly Pick<DocumentRec, "_id" | "type" | "currentVersion">[],
@@ -64,6 +70,7 @@ export function needsAuditorRecheck(issue: Pick<Issue, "kind" | "source" | "fiel
 
 function documentBlocker(key: string, docTypesOnFile: readonly DocType[], state: DocumentGateState): DocumentBlocker | null {
   if (key === "customs_cleared" && state.hasOpenMismatch) return { kind: "mismatch" };
+  if (key === "bl_issued" && state.hasOpenBlMismatch) return { kind: "bl_mismatch" };
   const type = MILESTONE_DOC_GATES[key];
   if (!type) return null;
   if (!docTypesOnFile.includes(type)) return { kind: "missing", type };
@@ -94,6 +101,7 @@ export function milestoneBlocker(
   if (next && next.key !== key) return `Waiting for "${next.label}" first`;
   const blocker = documentBlocker(key, docTypesOnFile, state);
   if (blocker?.kind === "mismatch") return "Resolve the document mismatch before clearing customs";
+  if (blocker?.kind === "bl_mismatch") return "Resolve the bill of lading mismatch with the invoice first";
   if (blocker?.kind === "rejected") return `Replace the rejected ${DOC_LABEL[blocker.type]} first`;
   if (blocker?.kind === "missing") return `Needs the ${DOC_LABEL[blocker.type]} uploaded first`;
   return null;
@@ -110,7 +118,7 @@ export type FlowFacts = {
   rejectedDocTypes?: DocType[];
   pendingApprovals: number;
   tasks: Array<{ id: string; title: string; assigneeRole: Role; status: "open" | "done"; dueAt: Date | null; milestoneKey?: string | null }>;
-  issues: Array<{ id: string; title: string; severity: "low" | "medium" | "high"; status: "open" | "resolved"; kind: string; proposalPending: boolean; needsAuditorRecheck?: boolean }>;
+  issues: Array<{ id: string; title: string; severity: "low" | "medium" | "high"; status: "open" | "resolved"; kind: string; proposalPending: boolean; needsAuditorRecheck?: boolean; against?: string | null }>;
   memberRoles: Role[];
   /** Freight quotes (status only; amounts never enter flow guidance). */
   quotes?: Array<{ status: "open" | "accepted" | "declined"; validUntil: Date }>;
@@ -140,6 +148,7 @@ export function nextActions(role: Role, f: FlowFacts): NextAction[] {
   const next = nextPendingMilestone(f.milestones);
   const openMismatches = f.issues.filter((i) => i.status === "open" && i.kind === "document_mismatch");
   const mismatch = openMismatches[0];
+  const blMismatch = openMismatches.find((i) => i.against === "bill_of_lading");
 
   // Shipment-level decisions only the exporter can take come first.
   if (boss) {
@@ -184,10 +193,13 @@ export function nextActions(role: Role, f: FlowFacts): NextAction[] {
     const blocker = documentBlocker(next.key, f.docTypesOnFile, {
       rejectedDocTypes: f.rejectedDocTypes,
       hasOpenMismatch: Boolean(mismatch),
+      hasOpenBlMismatch: Boolean(blMismatch),
     });
     if (blocker?.kind === "mismatch") {
       out.unshift({ kind: "issue", title: "Hold customs clearance", detail: mismatch.title, section: "documents", urgent: true, ref: mismatch.id });
-    } else if (blocker) {
+    } else if (blocker?.kind === "bl_mismatch" && blMismatch) {
+      out.unshift({ kind: "issue", title: "Hold the bill of lading", detail: blMismatch.title, section: "documents", urgent: true, ref: blMismatch.id });
+    } else if (blocker && "type" in blocker) {
       out.push({
         kind: "upload",
         title: blocker.kind === "rejected" ? `Replace the rejected ${DOC_LABEL[blocker.type]}` : `Upload the ${DOC_LABEL[blocker.type]}`,

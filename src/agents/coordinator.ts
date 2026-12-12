@@ -3,11 +3,11 @@ import { agentActor } from "@/lib/audit";
 import { scrubRestricted } from "@/lib/access";
 import { cols } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
-import { env } from "@/lib/env";
 import { createTask, flagIssue, markEscalated, postMessage, recordNudge, type AgentTrigger } from "@/lib/ops";
 import { MILESTONES, ROLES, ROLE_LABEL, type Role, type Shipment, type Task, type User } from "@/lib/types";
 import { defineTool, oneLine, reportAgentError, runToolLoop, tryAi, toolkit } from "./ai";
 import { decideCoordinatorAction, nextTaskForMilestone, type NextTask } from "./rules";
+import { publicBaseUrl } from "@/lib/public-url";
 
 /**
  * Coordinator (AG-01, AG-02). Runs on every trigger and on the 30-minute tick.
@@ -26,7 +26,7 @@ const actor = agentActor("coordinator");
 const author = { type: "agent" as const, id: actor.id, name: actor.name, role: null };
 
 const stamp = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-const roomUrl = (shipmentId: string) => `${env.appUrl}/s/${shipmentId}`;
+const roomUrl = (shipmentId: string) => `${publicBaseUrl()}/s/${shipmentId}`;
 
 type Plan = {
   nudges: Map<string, Task>;

@@ -14,6 +14,22 @@ export const WEIGHT_TOLERANCE_KG = 0.5;
 /** A field is routed to a human when its confidence is below this value (AG-06). */
 export const CONFIDENCE_THRESHOLD = 0.7;
 
+/**
+ * Units a document may print its weights in. The model reports the unit it
+ * saw and the number as printed; the conversion happens here, exactly, rather
+ * than in the model. "t" is the metric tonne (1,000 kg), often written MT.
+ */
+export const WEIGHT_UNITS = ["kg", "lb", "t"] as const;
+export type WeightUnit = (typeof WEIGHT_UNITS)[number];
+const KG_PER_UNIT: Record<WeightUnit, number> = { kg: 1, lb: 0.45359237, t: 1000 };
+
+/** Converts a printed weight to kilograms, rounded to 2 decimals. An unknown or missing unit is taken as kg. */
+export function toKilograms(value: number | null, unit: WeightUnit | null | undefined): number | null {
+  if (value === null || !Number.isFinite(value)) return null;
+  const kg = value * KG_PER_UNIT[unit ?? "kg"];
+  return Math.round(kg * 100) / 100;
+}
+
 /** Minimum gap between nudges, and between the last nudge and escalation. */
 export const NUDGE_GAP_MS = 2 * HOUR_MS;
 
@@ -100,9 +116,22 @@ export function formatFieldValue(field: ExtractedFieldKey, v: string | number): 
   return field === "gross_weight_kg" || field === "net_weight_kg" ? `${n} kg` : n;
 }
 
+/** The documents the Auditor checks against the commercial invoice, with the same rules for each. */
+export const COMPARED_WITH_INVOICE = ["packing_list", "shipping_bill", "bill_of_lading"] as const;
+export type ComparedDoc = (typeof COMPARED_WITH_INVOICE)[number];
+export const COMPARED_LABEL: Record<ComparedDoc, string> = {
+  packing_list: "packing list",
+  shipping_bill: "shipping bill",
+  bill_of_lading: "bill of lading",
+};
+
+/** Which document an open mismatch issue was compared against (issues from before this field mean the packing list). */
+export const issueAgainst = (i: { against?: string | null }): ComparedDoc =>
+  (COMPARED_WITH_INVOICE as readonly string[]).includes(i.against ?? "") ? (i.against as ComparedDoc) : "packing_list";
+
 /** Issue title, for example: "Gross weight mismatch: invoice 1,250 kg vs packing list 1,180 kg". */
-export function mismatchTitle(m: FieldMismatch): string {
-  return `${FIELD_LABEL[m.field]} mismatch: invoice ${formatFieldValue(m.field, m.a)} vs packing list ${formatFieldValue(m.field, m.b)}`;
+export function mismatchTitle(m: FieldMismatch, against: ComparedDoc = "packing_list"): string {
+  return `${FIELD_LABEL[m.field]} mismatch: invoice ${formatFieldValue(m.field, m.a)} vs ${COMPARED_LABEL[against]} ${formatFieldValue(m.field, m.b)}`;
 }
 
 /**
@@ -117,16 +146,18 @@ export function mismatchTitle(m: FieldMismatch): string {
 export type StaleIssue = { id: string; field: ExtractedFieldKey; reason: "fixed" | "superseded" };
 
 export function staleMismatchIssues(
-  open: Array<{ id: string; title: string; source: string; field?: string | null }>,
+  open: Array<{ id: string; title: string; source: string; field?: string | null; against?: string | null }>,
   invoice: { status: string; fields: ExtractedFields | null },
   packing: { status: string; fields: ExtractedFields | null },
+  against: ComparedDoc = "packing_list",
 ): StaleIssue[] {
   if (invoice.status !== "done" || packing.status !== "done" || !invoice.fields || !packing.fields) return [];
   const present = (v: unknown) => v !== null && v !== undefined && v !== "";
-  const current = new Map(compareFields(invoice.fields, packing.fields).map((m) => [m.field as string, mismatchTitle(m)]));
+  const current = new Map(compareFields(invoice.fields, packing.fields).map((m) => [m.field as string, mismatchTitle(m, against)]));
   const out: StaleIssue[] = [];
   for (const i of open) {
-    if (i.source !== "agent:auditor" || !i.field) continue;
+    // Only this pair's issues: a fixed packing list never closes a bill of lading issue.
+    if (i.source !== "agent:auditor" || !i.field || issueAgainst(i) !== against) continue;
     const field = i.field as ExtractedFieldKey;
     if (!present(invoice.fields[field]) || !present(packing.fields[field])) continue;
     const title = current.get(field);

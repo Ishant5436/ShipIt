@@ -8,6 +8,7 @@ import { sendEmail } from "./email";
 import { hashPassword, needsRehash, validatePassword, verifyOrDummy, MAX_PASSWORD_LENGTH } from "./password";
 import { normalizeEmail, rateLimit } from "./security";
 import type { Actor, User } from "./types";
+import { publicBaseUrl } from "./public-url";
 
 /**
  * Sign-in and password reset. Route handlers call these, then set the
@@ -136,7 +137,8 @@ async function supabaseLogin(email: string, password: string, ip: string): Promi
 
 export const SIGNUP_ROLES = ["exporter", "forwarder", "cha", "transporter"] as const;
 export type SignupRole = (typeof SIGNUP_ROLES)[number];
-export const ACCOUNT_EXISTS_ERROR = "An account with this email already exists. Sign in, or use Forgot password to set a new one.";
+export const ACCOUNT_EXISTS_ERROR =
+  "An account with this email already exists. If a shipment partner invited you, open the invite link they sent, or use Forgot password to set a password and sign in.";
 
 const cleanText = (v: unknown, max: number) =>
   typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max + 1) : "";
@@ -320,7 +322,7 @@ async function sendResetEmail(email: string, ip: string): Promise<void> {
   const raw = await issueResetToken(user._id, ip);
   // The token travels in the URL fragment (#), which browsers never send to
   // a server, so it cannot end up in access logs or proxies.
-  const link = `${env.appUrl}/reset-password#token=${raw}`;
+  const link = `${publicBaseUrl()}/reset-password#token=${raw}`;
   await sendEmail({
     to: email,
     subject: "Reset your ShipIt password",

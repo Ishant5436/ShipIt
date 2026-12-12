@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { publicBaseUrl } from "./public-url";
 import { cols, newId } from "./db";
 import { audit } from "./audit";
 import { publish } from "./realtime";
@@ -158,6 +159,8 @@ export async function createShipment(creator: User, input: CreateShipmentInput, 
 export async function invitePartner(
   ctx: MemberContext,
   input: { email: string; name: string; org: string; role: Exclude<Role, "admin" | "exporter"> },
+  /** The address the exporter is using ShipIt from, so the link opens on the partner's device. */
+  viewerOrigin?: string | null,
 ) {
   const c = await cols();
   const email = input.email.trim().toLowerCase();
@@ -186,6 +189,7 @@ export async function invitePartner(
     userId: partner._id,
     role: input.role,
     createdBy: ctx.user._id,
+    baseUrl: publicBaseUrl(viewerOrigin),
   });
   const mail = await sendEmail({
     to: email,
@@ -219,14 +223,18 @@ export async function completeMilestone(ctx: MemberContext, key: string, note: s
   if (m.status === "done") throw new HttpError(409, "Already done");
   // Order, ownership and document gates come from lib/flows (shared with the UI).
   const gate = MILESTONE_DOC_GATES[key];
-  const [docs, rejectedVersions, mismatch] = await Promise.all([
+  const [docs, rejectedVersions, mismatch, blMismatch] = await Promise.all([
     gate ? c.documents.find({ shipmentId, type: gate }, { projection: { type: 1, currentVersion: 1 } }).toArray() : [],
     gate ? c.versions.find({ shipmentId, "approval.status": "rejected" }, { projection: { documentId: 1, version: 1, "approval.status": 1 } }).toArray() : [],
     key === "customs_cleared" ? c.issues.findOne({ shipmentId, status: "open", kind: "document_mismatch" }, { projection: { _id: 1 } }) : null,
+    key === "bl_issued"
+      ? c.issues.findOne({ shipmentId, status: "open", kind: "document_mismatch", against: "bill_of_lading" }, { projection: { _id: 1 } })
+      : null,
   ]);
   const blocker = milestoneBlocker(ctx.role, key, all, docs.map((d) => d.type), {
     rejectedDocTypes: typesWithRejectedCurrentVersion(docs, rejectedVersions),
     hasOpenMismatch: mismatch !== null,
+    hasOpenBlMismatch: blMismatch !== null,
   });
   if (blocker) {
     const notTheirs = ctx.role !== m.ownerRole && ctx.role !== "exporter" && ctx.role !== "admin";
@@ -628,6 +636,7 @@ export async function flagIssue(
     proposedChange?: Omit<ProposedChange, "status" | "decidedBy"> | null;
     dedupeKey?: string;
     field?: string | null;
+    against?: Issue["against"];
   },
 ) {
   const c = await cols();
@@ -646,6 +655,7 @@ export async function flagIssue(
     proposedChange: input.proposedChange ? { ...input.proposedChange, status: "pending", decidedBy: null } : null,
     refs: input.refs ?? [],
     field: input.field ?? null,
+    ...(input.against ? { against: input.against } : {}),
     createdAt: new Date(),
     resolvedAt: null,
     resolvedBy: null,

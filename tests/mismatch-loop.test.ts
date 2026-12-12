@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { staleMismatchIssues } from "../src/agents/rules";
+import { compareFields, mismatchTitle, staleMismatchIssues } from "../src/agents/rules";
 import type { ExtractedFields } from "../src/lib/types";
 
 const base: ExtractedFields = { consignee: "Van Dijk Home BV", hs_code: "630231", incoterm: "FOB", package_count: 120, net_weight_kg: 1130 };
@@ -22,6 +22,38 @@ describe("staleMismatchIssues", () => {
     expect(staleMismatchIssues([issue], { status: "done", fields: inv(1250) }, { status: "done", fields: pkg(1200) })).toEqual([
       { id: "i1", field: "gross_weight_kg", reason: "superseded" },
     ]);
+  });
+
+  it("keeps packing list and bill of lading issues apart", () => {
+    const blIssue = { id: "b1", title: "Gross weight mismatch: invoice 1,250 kg vs bill of lading 1,180 kg", source: "agent:auditor", field: "gross_weight_kg", against: "bill_of_lading" };
+    const agree = { status: "done", fields: pkg(1250) };
+    // The packing list now agrees: only the packing list issue closes.
+    expect(staleMismatchIssues([issue, blIssue], { status: "done", fields: inv(1250) }, agree, "packing_list")).toEqual([
+      { id: "i1", field: "gross_weight_kg", reason: "fixed" },
+    ]);
+    // The bill of lading now agrees: only its issue closes.
+    expect(staleMismatchIssues([issue, blIssue], { status: "done", fields: inv(1250) }, agree, "bill_of_lading")).toEqual([
+      { id: "b1", field: "gross_weight_kg", reason: "fixed" },
+    ]);
+    // Same disagreement on the bill of lading: its issue stays open.
+    expect(staleMismatchIssues([blIssue], { status: "done", fields: inv(1250) }, { status: "done", fields: pkg(1180) }, "bill_of_lading")).toEqual([]);
+  });
+
+  it("keeps shipping bill issues apart from the other pairs too", () => {
+    const sbIssue = { id: "s1", title: "Gross weight mismatch: invoice 1,250 kg vs shipping bill 1,180 kg", source: "agent:auditor", field: "gross_weight_kg", against: "shipping_bill" };
+    const blIssue = { id: "b1", title: "Gross weight mismatch: invoice 1,250 kg vs bill of lading 1,180 kg", source: "agent:auditor", field: "gross_weight_kg", against: "bill_of_lading" };
+    const agree = { status: "done", fields: pkg(1250) };
+    expect(staleMismatchIssues([issue, sbIssue, blIssue], { status: "done", fields: inv(1250) }, agree, "shipping_bill")).toEqual([
+      { id: "s1", field: "gross_weight_kg", reason: "fixed" },
+    ]);
+    const [m] = compareFields(inv(3480), { ...base, gross_weight_kg: 3520 });
+    expect(mismatchTitle(m, "shipping_bill")).toBe("Gross weight mismatch: invoice 3,480 kg vs shipping bill 3,520 kg");
+  });
+
+  it("names the bill of lading in its issue titles", () => {
+    const [m] = compareFields(inv(3480), { ...base, gross_weight_kg: 3520 });
+    expect(mismatchTitle(m, "bill_of_lading")).toBe("Gross weight mismatch: invoice 3,480 kg vs bill of lading 3,520 kg");
+    expect(mismatchTitle(m)).toBe("Gross weight mismatch: invoice 3,480 kg vs packing list 3,520 kg");
   });
 
   it("never closes on an empty or unreviewed extraction (the offline trap)", () => {

@@ -12,6 +12,7 @@ const deps = vi.hoisted(() => ({
   requireMember: vi.fn(),
   requireChatAccess: vi.fn(),
   postMessage: vi.fn(),
+  env: { geminiKey: "fixture-key" },
 }));
 
 vi.mock("@/server/room", async (original) => ({
@@ -24,7 +25,7 @@ vi.mock("@/lib/access", async (original) => ({
 }));
 vi.mock("@/lib/room-codes", () => ({ requireChatAccess: deps.requireChatAccess }));
 vi.mock("@/agents/ai", () => deps);
-vi.mock("@/lib/env", () => ({ env: { geminiKey: "test-placeholder" }, modes: {} }));
+vi.mock("@/lib/env", () => ({ env: deps.env, modes: {} }));
 vi.mock("@/lib/ops", () => ({ postMessage: deps.postMessage }));
 
 const date = "2026-12-12T05:00:00.000Z";
@@ -54,6 +55,7 @@ function post(body: string) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  deps.env.geminiKey = "fixture-key";
   deps.getRoom.mockResolvedValue(room);
   deps.requireMember.mockResolvedValue(ctx);
   // The messages route checks chat access: members go through requireMember.
@@ -93,6 +95,35 @@ describe("Gemini shipment chat", () => {
     expect(input).toContain("[restricted]");
     expect(input).not.toMatch(/78000|7160|private/);
     expect(JSON.stringify(projectGeminiRoom(room))).not.toMatch(/78000|7160|private/);
+  });
+
+  it("uses the configured Gemini provider for a greeting sent from chat", async () => {
+    deps.runToolLoop.mockResolvedValue({ text: "Hello from Gemini!" });
+    expect((await post("@gemini hello")).status).toBe(201);
+    expect(deps.runToolLoop).toHaveBeenCalledWith(expect.objectContaining({
+      user: expect.stringContaining('"question":"hello"'),
+    }));
+    expect(deps.postMessage.mock.calls[1][2]).toBe("Hello from Gemini!");
+  });
+
+  it("responds to greetings and common shipment questions when no key is set", async () => {
+    deps.env.geminiKey = "";
+    expect((await post("@gemini hello")).status).toBe(201);
+    expect(deps.postMessage.mock.calls[1][2]).toMatch(/^Hi!.*aren’t configured/);
+    expect(deps.getRoom).not.toHaveBeenCalled();
+    const answer = await answerGeminiMention(ctx, "Which documents are on file?");
+    expect(answer).toContain("Commercial invoice");
+    expect(answer).toContain("aren’t configured");
+    expect(deps.runToolLoop).not.toHaveBeenCalled();
+  });
+
+  it("provides a shipment answer and records an error if Gemini fails", async () => {
+    const error = new Error("Gemini request failed (HTTP 429)");
+    deps.runToolLoop.mockRejectedValue(error);
+    const answer = await answerGeminiMention(ctx, "What is the shipment status?");
+    expect(answer).toContain("SHP-42");
+    expect(answer).toContain("couldn’t answer");
+    expect(deps.reportAgentError).toHaveBeenCalledWith("shipment1", "gemini", "chat reply", error);
   });
 
   it("keeps the original message accepted if the reply cannot be saved and denies non-members", async () => {

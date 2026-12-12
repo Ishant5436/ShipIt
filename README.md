@@ -36,11 +36,17 @@ are set (see `.env.example`):
 | AI agents | rules | Gemini API (`GEMINI_API_KEY`, optional `GEMINI_MODEL`) or Anthropic API (`ANTHROPIC_API_KEY` + `ANTHROPIC_MODEL`) |
 | Map tiles | OpenStreetMap | `NEXT_PUBLIC_MAP_TILE_URL` |
 
-Set `GEMINI_API_KEY` in your private `.env` or `.env.local` file, then start the
-app. If both files define the key, `.env.local` takes precedence. Gemini is used
-when its key is configured. The default model is Gemini 3.5 Flash-Lite and can
-be overridden with `GEMINI_MODEL`. Enabling a hosted model sends agent inputs to
-that provider, including PDFs or images submitted for document extraction.
+To enable free-form `@gemini` replies in shipment chat, get a key in
+[Google AI Studio](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY`
+in the project's private `.env.local` file. Restart the server, then send
+`@gemini hello` or ask it about a shipment. For a hosted copy, set the key in
+that deployment's server environment and redeploy. Keep the key out of source
+control and browser code. `.env.local` takes precedence over `.env` locally.
+
+The default model is Gemini 3.5 Flash-Lite. Set `GEMINI_MODEL` to use another
+supported model. Without a key, chat can still answer greetings and common
+shipment questions using the room data. Enabling a hosted model sends agent
+inputs to that provider, including PDFs or images submitted for document extraction.
 
 ## Demo data
 

@@ -412,6 +412,7 @@ export async function getRoom(ctx: MemberContext) {
   const docTypesOnFile = documentRows.map((d) => d.type);
   const rejectedDocTypes = typesWithRejectedCurrentVersion(documentRows, versionRows);
   const hasOpenMismatch = issues.some((i) => i.status === "open" && i.kind === "document_mismatch");
+  const hasOpenBlMismatch = issueRows.some((i) => i.status === "open" && i.kind === "document_mismatch" && i.against === "bill_of_lading");
   const flowFacts: FlowFacts = {
     status: ctx.shipment.status,
     milestones: milestoneRows,
@@ -427,6 +428,7 @@ export async function getRoom(ctx: MemberContext) {
       kind: i.kind,
       proposalPending: i.proposedChange?.status === "pending",
       needsAuditorRecheck: needsAuditorRecheck(i),
+      against: i.against ?? null,
     })),
     memberRoles: memberRows.map((m) => m.role),
     quotes: quoteRows.map((q) => ({ status: q.status, validUntil: q.validUntil })),
@@ -485,7 +487,7 @@ export async function getRoom(ctx: MemberContext) {
   };
   for (const m of milestoneRows) {
     if (m.status !== "pending") continue;
-    const why = milestoneBlocker(role, m.key, milestoneRows, docTypesOnFile, { rejectedDocTypes, hasOpenMismatch });
+    const why = milestoneBlocker(role, m.key, milestoneRows, docTypesOnFile, { rejectedDocTypes, hasOpenMismatch, hasOpenBlMismatch });
     if (why) blockers[m.key] = why;
   }
   const actions = nextActions(role, flowFacts).map((a) => ({ ...a, title: scrub(a.title), detail: scrub(a.detail) }));

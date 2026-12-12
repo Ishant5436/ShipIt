@@ -101,7 +101,7 @@ function ResetFormInner({ supabase }: { supabase: boolean }) {
     return (
       <div className="flex flex-col gap-4">
         <FormMessage tone="error">This reset link is invalid or has expired. Links work once and last 30 minutes.</FormMessage>
-        <Link href="/forgot-password" className="text-sm font-medium text-brand hover:underline">
+        <Link href="/forgot-password" className="text-sm font-medium text-teal hover:underline">
           Request a new link
         </Link>
       </div>
@@ -134,7 +134,7 @@ function ResetFormInner({ supabase }: { supabase: boolean }) {
         </div>
       </Field>
       {problems.length ? (
-        <ul id="pw-problems" className="-mt-2 list-disc pl-5 text-xs text-brand">
+        <ul id="pw-problems" className="-mt-2 list-disc pl-5 text-xs text-danger">
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
@@ -151,7 +151,7 @@ function ResetFormInner({ supabase }: { supabase: boolean }) {
           onChange={(e) => setConfirm(e.target.value)}
         />
       </Field>
-      {mismatch ? <p className="-mt-2 text-xs text-brand">The passwords do not match.</p> : null}
+      {mismatch ? <p className="-mt-2 text-xs text-danger">The passwords do not match.</p> : null}
       {error ? <FormMessage tone="error">{error}</FormMessage> : null}
       <Button type="submit" disabled={!canSubmit}>
         {busy ? "Saving..." : "Save new password"}

@@ -61,7 +61,7 @@ export function EmailForm() {
         />
       </Field>
       {error ? (
-        <p role="alert" className="text-sm text-brand">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}

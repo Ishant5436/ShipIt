@@ -78,7 +78,7 @@ export function PasswordForm() {
         </div>
       </Field>
       <div className="-mt-1 text-right">
-        <Link href="/forgot-password" className="text-sm font-medium text-brand hover:underline">
+        <Link href="/forgot-password" className="text-sm font-medium text-teal hover:underline">
           Forgot password?
         </Link>
       </div>

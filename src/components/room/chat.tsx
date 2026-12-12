@@ -125,7 +125,7 @@ function WorkspaceMessage({ message: m, mine }: { message: RoomMessage; mine: bo
   return (
     <li className={cx("flex min-w-0 items-end gap-2.5", mine && "justify-end")}>
       {mine ? null : (
-        <span aria-hidden className="shipit-chat-sender-avatar grid size-7 shrink-0 place-items-center rounded-full text-[10px] font-bold sm:size-8">
+        <span aria-hidden className="shipit-chat-sender-avatar grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-bold sm:size-8">
           {gemini ? <Sparkles className="size-4" /> : agent ? <Bot className="size-4" /> : initials}
         </span>
       )}
@@ -135,7 +135,7 @@ function WorkspaceMessage({ message: m, mine }: { message: RoomMessage; mine: bo
           {agent || role ? <span className="shipit-chat-meta text-[11px]">{gemini ? GEMINI_MENTION : agent ? "Agent update" : role}</span> : null}
         </div>
         <p className={cx("text-sm leading-[1.45] break-words whitespace-pre-wrap", !mine && "mt-1")}>{m.body}</p>
-        <div className="shipit-chat-meta mt-1 text-right text-[10px] leading-tight tabular-nums">
+        <div className="shipit-chat-meta mt-1 text-right text-[11px] leading-tight tabular-nums">
           <Time iso={m.createdAt} />
         </div>
       </div>
@@ -175,7 +175,7 @@ function MessageItem({ message: m, mine, workspace }: { message: RoomMessage; mi
       <div className={cx("min-w-0 max-w-[88%] rounded-2xl px-3 py-2", mine ? "bg-ink text-cream" : "border border-rose bg-cream/60 text-ink")}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <span className="font-semibold">{mine ? "You" : m.name}</span>
-          {role ? <span className={cx("rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider", mine ? "bg-cream/15 text-cream" : "bg-rose/60 text-ink-2")}>{role}</span> : null}
+          {role ? <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-semibold", mine ? "bg-cream/15 text-cream" : "bg-rose/60 text-ink-2")}>{role}</span> : null}
           <span className={mine ? "text-cream/70" : "text-muted"}>
             <Time iso={m.createdAt} />
           </span>
@@ -335,7 +335,7 @@ export function AskBox({ workspace = false }: { workspace?: boolean }) {
   };
 
   return (
-    <Card className={workspace ? "border-[#e9dfcc]! bg-white! p-4" : "mt-4"}>
+    <Card className={workspace ? "border-[#d6cab3]! bg-paper! p-4" : "mt-4"}>
       <CardTitle aside={<Sparkles className={cx("size-4", workspace ? "text-[#1f6773]" : "text-brand")} aria-hidden />}>Ask ShipIt</CardTitle>
       <form
         onSubmit={(e) => {

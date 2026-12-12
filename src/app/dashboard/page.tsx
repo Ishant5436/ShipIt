@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowDown, CircleAlert, Container, MessagesSquare, Plus, Ship, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowDown, CircleAlert, Container, MessagesSquare, Plus, TriangleAlert, type LucideIcon } from "lucide-react";
 import { NotificationBell } from "@/components/notification-bell";
 import { EmptyState, Logo, Pill, cx } from "@/components/ui";
 import { getSessionUser } from "@/lib/auth";
@@ -25,10 +25,7 @@ function Shell({ controls, children }: { controls?: ReactNode; children: ReactNo
         <div className="mx-auto flex min-h-16 w-full max-w-[100rem] items-center justify-between gap-2 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
             <Link href="/dashboard" aria-label="ShipIt dashboard" className="inline-flex min-h-11 shrink-0 items-center gap-2.5 sm:gap-3">
-              <span aria-hidden className="grid size-8 place-items-center rounded-full bg-[#102f3d] text-[#e9dfcc] sm:size-10">
-                <Ship className="size-4 sm:size-5" strokeWidth={1.8} />
-              </span>
-              <Logo className="tracking-[0.38em]!" />
+              <Logo />
             </Link>
             <span className="hidden border-l border-[#e4dccb] pl-4 text-sm font-medium text-[#50676f] md:inline">Dashboard</span>
           </div>

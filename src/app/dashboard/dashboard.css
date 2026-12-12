@@ -1,22 +1,22 @@
 .shipit-dashboard {
-  /* ShipIt palette (Figma "Dashboard"): deep ocean, warm sand, ocean teal, ivory, slate. */
+  /* Sign-in palette (Figma "Dashboard"): sand page, ivory cards, deep ocean, ocean teal. */
   --dashboard-ocean: #102f3d;
   --dashboard-sand: #e9dfcc;
   --dashboard-teal: #287f8e;
   --dashboard-ivory: #faf8f3;
   --dashboard-slate: #647d86;
-  --dashboard-muted: #50676f;
-  --dashboard-line: #e4dccb;
-  --dashboard-paper: var(--dashboard-ivory);
+  --dashboard-muted: #5a6b73;
+  --dashboard-line: #d6cab3;
+  --dashboard-paper: var(--dashboard-sand);
   --dashboard-ink: var(--dashboard-ocean);
   /* Shared components (Pill, EmptyState, buttons) pick these up. */
   --color-brand: #102f3d;
   --color-brand-deep: #0a2230;
   --color-ink: #102f3d;
   --color-ink-2: #2b4652;
-  --color-muted: #50676f;
-  --color-rose: #e4dccb;
-  --color-paper: #ffffff;
+  --color-muted: #5a6b73;
+  --color-rose: #d6cab3;
+  --color-paper: #faf8f3;
   --color-cream: #f3ede1;
   --color-ok: #287f8e;
   display: flex;
@@ -32,19 +32,19 @@
 .shipit-dashboard :where(h1, h2, h3, .font-display) {
   font-family: var(--landing-heading), var(--font-sans);
   font-weight: 600;
-  letter-spacing: -0.025em;
 }
 
+.shipit-dashboard :where(h1, h2) { letter-spacing: -0.025em; }
+
 .shipit-dashboard em {
-  font-family: var(--brand-serif), Georgia, serif;
-  font-style: italic;
+  font-family: inherit;
+  font-style: normal;
   font-weight: 400;
-  letter-spacing: -0.01em;
 }
 
 .shipit-dashboard-eyebrow {
   font-family: var(--landing-mono), ui-monospace, monospace;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -71,9 +71,9 @@
   border-radius: clamp(1.25rem, 3vw, 1.75rem);
   background-color: var(--dashboard-ocean);
   background-image:
-    linear-gradient(95deg, #102f3dfa 0%, #102f3de6 42%, #102f3d99 78%, #102f3db8 100%),
-    url("/shipit-container-port.webp");
-  background-position: center, right 53%;
+    linear-gradient(95deg, #102f3dfa 0%, #102f3de6 42%, #102f3da6 78%, #102f3dc7 100%),
+    url("/media/cargo-ship-overhead.webp");
+  background-position: center, right 40%;
   background-size: cover;
   color: var(--dashboard-ivory);
 }
@@ -149,9 +149,9 @@
 .shipit-dashboard-glass {
   border: 1px solid #102f3d1a;
   border-radius: 1.35rem;
-  background-color: #ffffff;
+  background-color: var(--dashboard-ivory);
   color: var(--dashboard-ink);
-  box-shadow: 0 14px 30px -24px #102f3d40;
+  box-shadow: 0 12px 32px #102f3d14;
 }
 
 @supports ((backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px))) {
@@ -213,7 +213,7 @@
   .shipit-dashboard-hero {
     background-image:
       linear-gradient(95deg, #102f3dfa 0%, #102f3dd9 60%, #102f3db3 100%),
-      url("/shipit-container-port.webp");
+      url("/media/cargo-ship-overhead.webp");
     background-position: center, 65% center;
   }
 }

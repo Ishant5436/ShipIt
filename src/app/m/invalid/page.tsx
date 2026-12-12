@@ -12,8 +12,8 @@ export default async function InvalidLinkPage({ searchParams }: { searchParams: 
   const value = Array.isArray(reason) ? reason[0] : reason;
   return (
     <>
-      <header className="border-b border-rose/70">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-end px-4 sm:px-6">
+      <header className="border-b border-ink/12">
+        <div className="mx-auto flex h-16 max-w-6xl items-center px-4 sm:px-6">
           <Logo />
         </div>
       </header>
@@ -43,7 +43,7 @@ function Message({ expired }: { expired: boolean }) {
       </Display>
       <Card className="mt-8">
         <div className="flex items-start gap-3">
-          <Link2Off aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+          <Link2Off aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
           <div className="min-w-0 space-y-2 text-sm text-ink-2">
             {expired ? (
               <p>

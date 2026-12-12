@@ -1,0 +1,20 @@
+name: Daily digest
+
+# Emails each person their next steps across active shipments.
+# 03:30 UTC = 09:00 IST. Needs repository secrets APP_URL and CRON_SECRET.
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send digest
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS -X POST "$APP_URL/api/cron/digest" -H "Authorization: Bearer $CRON_SECRET"

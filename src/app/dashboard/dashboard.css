@@ -1,0 +1,186 @@
+.shipit-dashboard {
+  --dashboard-paper: #faf7f3;
+  --dashboard-ink: #121f2d;
+  --dashboard-peach: #ffcab4;
+  display: flex;
+  min-height: 100dvh;
+  flex: 1;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 100% 29rem, #f1dfd3 0, transparent 36rem),
+    radial-gradient(ellipse at 0 52rem, #e8edf1 0, transparent 37rem),
+    var(--dashboard-paper);
+  color: var(--dashboard-ink);
+}
+
+.shipit-dashboard-bar {
+  border-color: #dad3ce;
+  background: var(--dashboard-paper);
+}
+
+.shipit-dashboard-bar-controls > button,
+.shipit-dashboard-bar-controls > div > button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.shipit-dashboard :where(a, button):focus-visible {
+  outline: 2px solid #962d35;
+  outline-offset: 3px;
+}
+
+.shipit-dashboard-hero {
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #2b3a49;
+  border-radius: clamp(1.25rem, 3vw, 1.85rem);
+  background-color: var(--dashboard-ink);
+  background-image:
+    linear-gradient(91deg, #101c2af7 0%, #101c2ad9 37%, #101c2a87 75%, #101c2aa3 100%),
+    linear-gradient(0deg, #111d2bd4, transparent 75%),
+    url("/shipit-container-port.webp");
+  background-position: center, center, right 53%;
+  background-size: cover;
+  color: #fffaf7;
+  box-shadow: 0 15px 32px -24px #101c2ada;
+}
+
+.shipit-dashboard-hero :where(a, button):focus-visible {
+  outline-color: var(--dashboard-peach);
+}
+
+.shipit-dashboard-stat {
+  min-height: 4.5rem;
+  border: 1px solid #526071;
+  border-top-color: #83909a;
+  border-radius: 1rem;
+  background: #253545;
+  color: #fffaf7;
+  box-shadow: inset 0 1px 0 #ffffff1a, 0 6px 14px #101c2a35;
+}
+
+.shipit-dashboard-action {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.shipit-dashboard-action-primary {
+  border-color: #ffdecf;
+  background: var(--dashboard-peach);
+  color: var(--dashboard-ink);
+}
+
+.shipit-dashboard-action-primary:hover {
+  background: #ffe0d3;
+}
+
+.shipit-dashboard-action-glass {
+  border-color: #778596;
+  background: #263746;
+  color: #fffaf7;
+  box-shadow: inset 0 1px 0 #ffffff20;
+}
+
+.shipit-dashboard-action-glass:hover {
+  background: #344658;
+}
+
+.shipit-dashboard-glass {
+  border: 1px solid #ddd1c7;
+  border-radius: 1.35rem;
+  background-color: #fffcf8;
+  color: var(--dashboard-ink);
+  box-shadow: inset 0 1px 0 white, 0 10px 24px -19px #382c245e;
+}
+
+@supports ((backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px))) {
+  .shipit-dashboard-stat,
+  .shipit-dashboard-action-glass {
+    -webkit-backdrop-filter: blur(14px) saturate(124%);
+    backdrop-filter: blur(14px) saturate(124%);
+  }
+
+  .shipit-dashboard-stat {
+    background: linear-gradient(157deg, #71849871, #26394cb8 50%, #182a3ccb);
+  }
+
+  .shipit-dashboard-action-glass {
+    background: #203244a8;
+  }
+
+  .shipit-dashboard-action-glass:hover {
+    background: #34516cba;
+  }
+
+  .shipit-dashboard-glass {
+    background-color: #fffcf8d9;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .shipit-dashboard-stat,
+  .shipit-dashboard-action-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #253545;
+  }
+
+  .shipit-dashboard-glass {
+    background-color: #fffcf8;
+  }
+}
+
+.shipit-dashboard-glass .shipit-shipment-link:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shipit-dashboard-action {
+    transition: background-color 180ms ease, border-color 180ms ease;
+  }
+
+  .shipit-dashboard .shipit-shipment-open-arrow {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .shipit-dashboard .shipit-shipment-link:is(:hover, :focus-visible) .shipit-shipment-open-arrow {
+    transform: translateX(3px);
+  }
+
+  @media (hover: hover) {
+    .shipit-dashboard .shipit-shipment-link.shipit-dashboard-glass {
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+    }
+
+    .shipit-dashboard .shipit-shipment-link.shipit-dashboard-glass:hover {
+      transform: translateY(-2px);
+      box-shadow: inset 0 1px 0 white, 0 13px 26px -18px #382c2475;
+    }
+  }
+}
+
+@media (min-width: 640px) {
+  .shipit-dashboard-action {
+    padding-inline: 1.05rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .shipit-dashboard-hero {
+    background-image:
+      linear-gradient(91deg, #101c2af5 0%, #101c2acb 55%, #101c2a9c 100%),
+      linear-gradient(0deg, #111d2bde, transparent 80%),
+      url("/shipit-container-port.webp");
+    background-position: center, center, 65% center;
+  }
+}

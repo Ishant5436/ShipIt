@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+/*
+ * ShipIt tokens, sampled from the LogiTHON deck.
+ * Use them as Tailwind classes: bg-cream, bg-paper, text-ink, text-brand,
+ * border-rose, text-muted, font-display, and so on.
+ */
+@theme {
+  --color-brand: #a8141f;
+  --color-brand-deep: #8f171d;
+  --color-ink: #15202b;
+  --color-ink-2: #2c3542;
+  --color-muted: #494f56;
+  --color-cream: #f8f0ec;
+  --color-paper: #fffaf7;
+  --color-rose: #ead3ce;
+  --color-ok: #2f7d4f;
+  --color-warn: #b26b00;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-serif), ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  background: var(--color-cream);
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-brand) 20%, transparent);
+}

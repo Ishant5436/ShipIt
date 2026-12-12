@@ -1,0 +1,22 @@
+name: Agents tick
+
+# Runs the Coordinator, Document Auditor and Risk agents for every active
+# shipment every 30 minutes by calling the deployed app. Repository secrets
+# APP_URL (for example https://shipit.example.com) and CRON_SECRET (the same
+# value as the CRON_SECRET env var on the app) must be set.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the agents tick endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS -X POST "$APP_URL/api/agents/tick" -H "Authorization: Bearer $CRON_SECRET"

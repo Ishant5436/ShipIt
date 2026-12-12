@@ -2,7 +2,8 @@ import { errorResponse, HttpError, requireMember } from "@/lib/access";
 import { uploadDocument } from "@/lib/ops";
 import { DocType } from "@/lib/types";
 
-const MAX_BYTES = 10 * 1024 * 1024;
+// Vercel rejects request bodies over 4.5 MB before the function runs.
+const MAX_BYTES = 4 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["application/pdf", "image/png", "image/jpeg"]);
 
 /** Keeps printable characters only and caps the length; the storage layer sanitises again. */
@@ -29,7 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const file = form.get("file");
     if (!(file instanceof File)) throw new HttpError(400, "Attach a file");
     if (file.size === 0) throw new HttpError(400, "The file is empty");
-    if (file.size > MAX_BYTES) throw new HttpError(400, "The file is larger than 10 MB");
+    if (file.size > MAX_BYTES) throw new HttpError(400, "The file is larger than 4 MB");
     if (!ALLOWED_MIME.has(file.type)) throw new HttpError(400, "Only PDF, PNG or JPEG files are accepted");
 
     const bytes = new Uint8Array(await file.arrayBuffer());

@@ -1,6 +1,6 @@
 import { cols } from "@/lib/db";
 import { canSee, errorResponse, HttpError, requireMember } from "@/lib/access";
-import { getObject, readObjectBytes } from "@/lib/storage";
+import { getObject, MissingObjectError, readObjectBytes } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +42,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const inline = INLINE_MIME.has(version.mimeType);
     if (preview && !inline) throw new HttpError(415, "This file format does not support previews");
 
-    const object = preview ? { bytes: await readObjectBytes(version.storageKey) } : await getObject(version.storageKey);
+    let object: Awaited<ReturnType<typeof getObject>>;
+    try {
+      object = preview ? { bytes: await readObjectBytes(version.storageKey) } : await getObject(version.storageKey);
+    } catch (err) {
+      if (err instanceof MissingObjectError) {
+        throw new HttpError(404, "This file is no longer stored. Upload the document again.");
+      }
+      throw err;
+    }
     if ("url" in object) return Response.redirect(object.url, 302);
     if (preview && !matchesPreviewType(version.mimeType, object.bytes)) {
       throw new HttpError(415, "This file does not match its recorded format");

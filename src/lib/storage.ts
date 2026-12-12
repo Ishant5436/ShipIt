@@ -1,14 +1,57 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { GridFSBucket } from "mongodb";
+import { getDb } from "./db";
 import { env, modes } from "./env";
 
 /**
  * Document storage. Files are never public: the download route calls
- * requireMember() first, then streams the file (local) or redirects to a
- * short-lived signed URL (Supabase Storage).
+ * requireMember() first, then returns the bytes or redirects to a short-lived
+ * signed URL (Supabase Storage).
+ *
+ * Without Supabase, files live in MongoDB GridFS (bucket "uploads", filename =
+ * storage key). Vercel functions cannot write to disk, and local dev and
+ * production share one database, so a file must live where both can read it.
+ * Files uploaded before GridFS sit in ./.data/uploads; reads fall back to them.
  */
 const LOCAL_ROOT = path.join(process.cwd(), ".data", "uploads");
+const BUCKET = "uploads";
+
+/** The stored file is gone (for example uploaded to a laptop's disk before GridFS). */
+export class MissingObjectError extends Error {
+  constructor(key: string) {
+    super(`stored file not found: ${key}`);
+  }
+}
+
+async function bucket(): Promise<GridFSBucket> {
+  return new GridFSBucket(await getDb(), { bucketName: BUCKET });
+}
+
+async function gridFsBytes(key: string): Promise<Uint8Array | null> {
+  const b = await bucket();
+  const [file] = await b.find({ filename: key }).sort({ uploadDate: -1 }).limit(1).toArray();
+  if (!file) return null;
+  const chunks: Buffer[] = [];
+  for await (const chunk of b.openDownloadStream(file._id)) chunks.push(chunk as Buffer);
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
+async function localBytes(key: string): Promise<Uint8Array> {
+  try {
+    return new Uint8Array(await readFile(path.join(LOCAL_ROOT, key)));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT" || (err as NodeJS.ErrnoException).code === "ENOTDIR") {
+      throw new MissingObjectError(key);
+    }
+    throw err;
+  }
+}
+
+async function storedBytes(key: string): Promise<Uint8Array> {
+  return (await gridFsBytes(key)) ?? (await localBytes(key));
+}
 
 const supabase = () =>
   createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
@@ -34,12 +77,15 @@ export async function putObject(key: string, bytes: Uint8Array, mimeType: string
     if (error) throw new Error(`storage upload failed: ${error.message}`);
     return;
   }
-  const full = path.join(LOCAL_ROOT, k);
-  await mkdir(path.dirname(full), { recursive: true });
-  await writeFile(full, bytes);
+  const upload = (await bucket()).openUploadStream(k, { metadata: { contentType: mimeType } });
+  await new Promise<void>((resolve, reject) => {
+    upload.once("finish", () => resolve());
+    upload.once("error", reject);
+    upload.end(Buffer.from(bytes));
+  });
 }
 
-/** Local mode returns bytes; Supabase mode returns a 60 s signed URL. */
+/** GridFS returns bytes; Supabase mode returns a 60 s signed URL. */
 export async function getObject(key: string): Promise<{ bytes: Uint8Array } | { url: string }> {
   const k = safeKey(key);
   if (modes.supabase) {
@@ -47,7 +93,7 @@ export async function getObject(key: string): Promise<{ bytes: Uint8Array } | { 
     if (error || !data) throw new Error(`signed url failed: ${error?.message}`);
     return { url: data.signedUrl };
   }
-  return { bytes: new Uint8Array(await readFile(path.join(LOCAL_ROOT, k))) };
+  return { bytes: await storedBytes(k) };
 }
 
 /** Raw bytes for agents (the Auditor sends PDFs to the model). */
@@ -58,5 +104,5 @@ export async function readObjectBytes(key: string): Promise<Uint8Array> {
     if (error || !data) throw new Error(`storage download failed: ${error?.message}`);
     return new Uint8Array(await data.arrayBuffer());
   }
-  return new Uint8Array(await readFile(path.join(LOCAL_ROOT, k)));
+  return storedBytes(k);
 }

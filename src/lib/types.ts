@@ -83,6 +83,8 @@ export const User = z.object({
   org: z.string(),
   role: Role, // default role; per-shipment role lives on shipment_members
   supabaseId: z.string().optional(),
+  /** Google account subject, set the first time the user continues with Google. */
+  googleSub: z.string().optional(),
   createdAt: date,
 });
 export type User = z.infer<typeof User>;
@@ -313,6 +315,35 @@ export const Credential = z.object({
   lastLoginAt: date.nullable(),
 });
 export type Credential = z.infer<typeof Credential>;
+
+/**
+ * Share code for a shipment chat room. Anyone signed in who enters a live code
+ * joins the room as a chat-only guest (see lib/room-codes.ts). One live code per
+ * shipment; rotating or revoking sets revokedAt on the old one.
+ */
+export const RoomCode = z.object({
+  _id: id,
+  shipmentId: id,
+  code: z.string().regex(/^[2-9A-HJ-NP-Z]{6}$/),
+  createdBy: id,
+  createdAt: date,
+  expiresAt: date,
+  revokedAt: date.nullable(),
+  uses: z.number().int(),
+});
+export type RoomCode = z.infer<typeof RoomCode>;
+
+/** A chat-only guest of one shipment room. Never a shipment member: requireMember() rejects guests. */
+export const RoomGuest = z.object({
+  _id: id,
+  shipmentId: id,
+  userId: id,
+  codeId: id,
+  joinedAt: date,
+  removedAt: date.nullable(),
+  removedBy: id.nullable(),
+});
+export type RoomGuest = z.infer<typeof RoomGuest>;
 
 /** Single-use, short-lived tokens (password reset). Only the sha256 is stored. */
 export const AuthToken = z.object({

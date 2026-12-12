@@ -54,10 +54,10 @@ export function Documents({ workspace = false }: { workspace?: boolean } = {}) {
       )}
 
       {mismatches.length > 0 ? (
-        <Card className={cx("border-brand/35!", !workspace && "mt-4")}>
+        <Card className={cx("border-danger/35!", !workspace && "mt-4")}>
           <div className="mb-3 flex items-center gap-2">
-            <TriangleExclamationPoint className="h-4 w-4 shrink-0 text-brand" aria-hidden />
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-brand">
+            <TriangleExclamationPoint className="h-4 w-4 shrink-0 text-danger" aria-hidden />
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-danger">
               {mismatches.length === 1 ? "Document mismatch" : `${mismatches.length} document mismatches`}
             </h3>
           </div>

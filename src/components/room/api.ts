@@ -73,3 +73,9 @@ export function uploadWithProgress(url: string, form: FormData, onProgress: (per
     xhr.send(form);
   });
 }
+
+/** DELETE, answered with JSON or nothing. */
+export async function apiDelete<T = unknown>(url: string): Promise<T> {
+  const res = await fetch(url, { method: "DELETE", cache: "no-store", headers: { Accept: "application/json" } });
+  return readResult<T>(res);
+}

@@ -7,8 +7,9 @@
  * Creates the SRS section 10.4 demo state:
  *   SHP-2026-0041  green, customs cleared
  *   SHP-2026-0042  Nhava Sheva -> Rotterdam, invoice says 1,250 kg gross while the
- *                  packing list says 1,180 kg (the Auditor flags it), plus an
- *                  overdue pickup task for the transporter (the Coordinator nudges it)
+ *                  packing list and draft bill of lading say 1,180 kg (the Auditor
+ *                  flags it), plus an overdue pickup (milestone and task) for the
+ *                  transporter (the Coordinator nudges it)
  *   SHP-2026-0043  cutoff in under a day, customs not cleared, CHA task overdue (amber)
  */
 process.env.SHIPIT_DISPATCH = "off";
@@ -216,9 +217,29 @@ async function main() {
     bytes: makePdf(pdfLines("PACKING LIST AE/2026/118", 1180, ["120 cartons, 20ft container MSCU 448812-3"])),
     extracted: packingFields,
   });
+  // The forwarder's draft bill of lading agrees with the packing list, so the invoice is the odd one out.
+  await uploadDocument(ctxFor(farhan, s42, "forwarder"), {
+    type: "bill_of_lading",
+    fileName: "draft-bl-MSC-BWL77812.pdf",
+    mimeType: "application/pdf",
+    bytes: makePdf([
+      "BILL OF LADING (DRAFT) MSC BWL-77812",
+      "Shipper: Asha Exports Pvt Ltd, Bhiwandi, Maharashtra",
+      `Consignee: ${common.consignee}`,
+      "Port of loading: Nhava Sheva (INNSA)   Port of discharge: Rotterdam (NLRTM)",
+      "Container: MSCU 448812-3 (1x20ft)   Seal: ML-2291044",
+      `Packages: ${common.package_count} cartons   Gross weight: 1,180 kg`,
+      "Freight: Collect   Draft for shipper approval",
+    ]),
+    extracted: { ...common, gross_weight_kg: 1180, net_weight_kg: null, invoice_value: null },
+  });
+  // Due times on the open milestones; pickup is already 3 hours late.
+  for (const [key, hours] of [["picked_up", -3], ["gate_in", 48], ["customs_cleared", 60], ["loaded", 96], ["bl_issued", 120], ["closed", 24 * 30]] as const) {
+    await c.milestones.updateOne({ shipmentId: s42._id, key }, { $set: { dueAt: at(hours) } });
+  }
   const author = (u: User, role: Role) => ({ type: "user" as const, id: u._id, name: u.name, role });
   await postMessage(s42._id, author(asha, "exporter"), "Welcome all. Invoice and packing list are uploaded. Pickup is today from Bhiwandi.");
-  await postMessage(s42._id, author(farhan, "forwarder"), "Booking confirmed with MSC. Gate cutoff is in 3 days.");
+  await postMessage(s42._id, author(farhan, "forwarder"), "Booking confirmed with MSC. Gate cutoff is in 3 days. Draft BL is in the vault for checking.");
   // 0042 is already booked: the quote that set its freight rate, and the one it beat.
   const decided = { note: null, decidedAt: at(-28), createdBy: farhan._id, createdAt: at(-29), validUntil: at(48), currency: "USD" };
   await c.quotes.insertMany([

@@ -10,6 +10,7 @@ const deps = vi.hoisted(() => ({
   runToolLoop: vi.fn(),
   reportAgentError: vi.fn(),
   requireMember: vi.fn(),
+  requireChatAccess: vi.fn(),
   postMessage: vi.fn(),
 }));
 
@@ -21,6 +22,7 @@ vi.mock("@/lib/access", async (original) => ({
   ...await original<typeof import("@/lib/access")>(),
   requireMember: deps.requireMember,
 }));
+vi.mock("@/lib/room-codes", () => ({ requireChatAccess: deps.requireChatAccess }));
 vi.mock("@/agents/ai", () => deps);
 vi.mock("@/lib/env", () => ({ env: { geminiKey: "test-placeholder" }, modes: {} }));
 vi.mock("@/lib/ops", () => ({ postMessage: deps.postMessage }));
@@ -54,6 +56,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   deps.getRoom.mockResolvedValue(room);
   deps.requireMember.mockResolvedValue(ctx);
+  // The messages route checks chat access: members go through requireMember.
+  deps.requireChatAccess.mockImplementation(async (id: string) => {
+    const member = await deps.requireMember(id);
+    return { kind: "member", user: member.user, session: {}, shipment: member.shipment, ctx: member };
+  });
   deps.postMessage.mockResolvedValue({ _id: "message1" });
 });
 
@@ -97,5 +104,17 @@ describe("Gemini shipment chat", () => {
     deps.requireMember.mockRejectedValueOnce(new HttpError(403, "You are not part of this shipment"));
     expect((await post("@gemini status")).status).toBe(403);
     expect(deps.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("lets a chat-only guest post but never runs Gemini for them", async () => {
+    deps.requireChatAccess.mockResolvedValueOnce({
+      kind: "guest", user: { _id: "guest1", name: "Guest" }, session: {}, shipment: ctx.shipment,
+    });
+    const sent = await post("@gemini what is the invoice value?");
+    expect(sent.status).toBe(201);
+    expect(deps.postMessage).toHaveBeenCalledTimes(1);
+    expect(deps.postMessage.mock.calls[0][1]).toMatchObject({ type: "user", id: "guest1", role: "guest" });
+    expect(deps.getRoom).not.toHaveBeenCalled();
+    expect(deps.runToolLoop).not.toHaveBeenCalled();
   });
 });

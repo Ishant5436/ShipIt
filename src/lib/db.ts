@@ -5,6 +5,8 @@ import type {
   Credential,
   Notification,
   RateLimit,
+  RoomCode,
+  RoomGuest,
   AuditEvent,
   DocumentRec,
   DocumentVersion,
@@ -77,6 +79,8 @@ export async function cols() {
     authTokens: c<AuthToken>("auth_tokens"),
     rateLimits: c<RateLimit>("rate_limits"),
     notifications: c<Notification>("notifications"),
+    roomCodes: c<RoomCode>("room_codes"),
+    guests: c<RoomGuest>("room_guests"),
   };
 }
 export type Cols = Awaited<ReturnType<typeof cols>>;
@@ -85,6 +89,7 @@ async function ensureIndexes(db: Db) {
   const idx = (name: string): Collection => db.collection(name);
   await Promise.all([
     idx("users").createIndex({ email: 1 }, { unique: true }),
+    idx("users").createIndex({ googleSub: 1 }, { unique: true, partialFilterExpression: { googleSub: { $type: "string" } } }),
     idx("shipments").createIndex({ code: 1 }, { unique: true }),
     idx("shipments").createIndex({ status: 1, "health.band": 1 }),
     idx("shipment_members").createIndex({ shipmentId: 1, userId: 1 }, { unique: true }),
@@ -105,6 +110,11 @@ async function ensureIndexes(db: Db) {
     idx("rate_limits").createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }),
     idx("notifications").createIndex({ userId: 1, createdAt: -1 }),
     idx("notifications").createIndex({ userId: 1, readAt: 1 }),
+    // Share codes and chat-only guests.
+    idx("room_codes").createIndex({ code: 1 }, { unique: true }),
+    idx("room_codes").createIndex({ shipmentId: 1, revokedAt: 1 }),
+    idx("room_guests").createIndex({ shipmentId: 1, userId: 1 }, { unique: true }),
+    idx("room_guests").createIndex({ userId: 1, removedAt: 1 }),
   ]);
 }
 

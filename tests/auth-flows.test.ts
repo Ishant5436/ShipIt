@@ -187,3 +187,38 @@ describe("shipment invitations", () => {
     expect(await c.members.countDocuments({ shipmentId: shipment._id, userId: results[0].partner._id })).toBe(1);
   });
 });
+
+describe("sign up", () => {
+  const base = { name: "Neha Shah", org: "Shah Traders", role: "exporter", password: GOOD };
+
+  it("creates an account that can sign in, and never takes over an existing email", async (ctx) => {
+    if (!mongoUp) ctx.skip();
+    const made = await flows.signUp({ ...base, email: " New@Example.com ", ip: "198.51.100.1" });
+    expect(made.ok).toBe(true);
+    if (made.ok) expect(made.value).toMatchObject({ email: "new@example.com", role: "exporter" });
+    expect((await flows.loginWithPassword({ email: "new@example.com", password: GOOD, ip })).ok).toBe(true);
+
+    await makeUser("invited@example.com");
+    const taken = await flows.signUp({ ...base, email: "invited@example.com", ip: "198.51.100.2" });
+    expect(taken).toMatchObject({ ok: false, status: 409, error: flows.ACCOUNT_EXISTS_ERROR });
+  }, 60_000);
+
+  it("rejects admin, weak passwords and missing fields", async (ctx) => {
+    if (!mongoUp) ctx.skip();
+    const cases = [
+      { ...base, email: "a1@example.com", role: "admin" },
+      { ...base, email: "a2@example.com", password: "short" },
+      { ...base, email: "a3@example.com", name: "" },
+      { ...base, email: "not-an-email" },
+    ];
+    for (const c of cases) expect((await flows.signUp({ ...c, ip: "198.51.100.3" })).ok).toBe(false);
+  }, 60_000);
+
+  it("throttles sign-ups per IP", async (ctx) => {
+    if (!mongoUp) ctx.skip();
+    const results = [];
+    for (let i = 0; i < 6; i++) results.push(await flows.signUp({ ...base, email: `burst${i}@example.com`, ip: "198.51.100.9" }));
+    expect(results.slice(0, 5).every((r) => r.ok)).toBe(true);
+    expect(results[5]).toMatchObject({ ok: false, status: 429 });
+  }, 60_000);
+});

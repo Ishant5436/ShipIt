@@ -8,7 +8,9 @@ import { RoomClient } from "@/components/room/room-client";
 import { HttpError, requireMember, type MemberContext } from "@/lib/access";
 import type { FlowSection } from "@/lib/flows";
 import { getRoom } from "@/server/room";
+import { brandFonts } from "@/components/brand-fonts";
 import "./shipment-motion.css";
+import "./room.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Shipment room - ShipIt" };
@@ -32,7 +34,11 @@ export default async function RoomPage({
   } catch (err) {
     if (!(err instanceof HttpError)) throw err;
     if (err.status === 401) redirect("/login");
-    return <NoAccess status={err.status} message={err.message} />;
+    return (
+      <div className={`shipit-room ${brandFonts}`}>
+        <NoAccess status={err.status} message={err.message} />
+      </div>
+    );
   }
 
   const room = await getRoom(ctx);
@@ -43,19 +49,19 @@ export default async function RoomPage({
   const scoped = room.isScoped;
 
   return (
-    <>
+    <div className={`shipit-room ${brandFonts}`}>
       <AppBar
         homeHref={scoped ? `/s/${id}` : "/chat"}
         left={
           <>
             {scoped ? null : (
-              <Link href={`/chat?shipment=${encodeURIComponent(id)}`} className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap text-sm text-ink-2 hover:text-brand">
+              <Link href={`/chat?shipment=${encodeURIComponent(id)}`} className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#102f3d26] px-3.5 font-[family-name:var(--landing-heading)] text-sm font-semibold text-[#102f3d] hover:border-[#287f8e] hover:text-[#1f6773]">
                 <ArrowLeft className="h-4 w-4" aria-hidden />
                 <MessagesSquare className="h-4 w-4" aria-hidden />
                 <span>Chat</span>
               </Link>
             )}
-            <span className="truncate font-mono text-xs text-muted">{room.shipment.code}</span>
+            <span className="truncate font-mono text-xs tracking-wider text-muted">{room.shipment.code}</span>
           </>
         }
         right={
@@ -66,6 +72,6 @@ export default async function RoomPage({
         }
       />
       <RoomClient key={`${id}:${initialSection ?? ""}`} initial={room} initialSection={initialSection} />
-    </>
+    </div>
   );
 }

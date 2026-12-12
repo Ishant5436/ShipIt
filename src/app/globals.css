@@ -16,6 +16,8 @@
   --color-rose: #ead3ce;
   --color-ok: #2f7d4f;
   --color-warn: #b26b00;
+  /* Errors and overdue/critical states. Stays red when a page re-tints brand. */
+  --color-danger: #9a2f2b;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-serif), ui-serif, Georgia, serif;

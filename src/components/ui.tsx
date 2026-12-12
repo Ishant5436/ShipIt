@@ -25,11 +25,11 @@ export function Logo({ className }: { className?: string }) {
 export function SectionLabel({ index, children, className }: { index?: string; children: ReactNode; className?: string }) {
   return (
     <div className={cx("flex items-center gap-3", className)}>
-      <span className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.32em] text-brand">
+      <span className="shipit-section-label whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.32em] text-brand">
         {index ? `${index} / ` : ""}
         {children}
       </span>
-      <span className="h-px flex-1 bg-brand/40" />
+      <span className="shipit-section-rule h-px flex-1 bg-brand/40" />
     </div>
   );
 }
@@ -42,7 +42,7 @@ export function Display({ as = "h1", children, className }: { as?: "h1" | "h2" |
 }
 
 export function Accent({ children }: { children: ReactNode }) {
-  return <em className="font-display italic text-brand">{children}</em>;
+  return <em className="shipit-accent font-display italic text-brand">{children}</em>;
 }
 
 export function Card({ className, children, ...rest }: ComponentProps<"div">) {
@@ -87,7 +87,7 @@ export function Pill({ tone = "brand", children, className }: { tone?: "brand" |
     muted: "bg-cream text-ink-2 border border-rose",
     green: "bg-ok/10 text-ok border border-ok/30",
     amber: "bg-warn/10 text-warn border border-warn/40",
-    red: "bg-brand/10 text-brand border border-brand/40",
+    red: "bg-danger/10 text-danger border border-danger/40",
   };
   return (
     <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider", tones[tone], className)}>
@@ -100,7 +100,7 @@ export function HealthBadge({ band, score }: { band: HealthBand; score?: number 
   const label = { green: "On track", amber: "At risk", red: "Critical" }[band];
   return (
     <Pill tone={band}>
-      <span className={cx("h-1.5 w-1.5 rounded-full", band === "green" ? "bg-ok" : band === "amber" ? "bg-warn" : "bg-brand")} />
+      <span className={cx("h-1.5 w-1.5 rounded-full", band === "green" ? "bg-ok" : band === "amber" ? "bg-warn" : "bg-danger")} />
       {label}
       {score !== undefined ? <span className="font-mono normal-case tracking-normal opacity-80">{score}</span> : null}
     </Pill>
@@ -135,9 +135,9 @@ export const Select = ({ className, ...rest }: ComponentProps<"select">) => <sel
 export const Textarea = ({ className, ...rest }: ComponentProps<"textarea">) => <textarea className={cx(fieldBase, className)} {...rest} />;
 
 /** Top bar used on every signed-in page: wordmark top right, as on the slides. */
-export function AppBar({ left, right, homeHref = "/dashboard" }: { left?: ReactNode; right?: ReactNode; homeHref?: string }) {
+export function AppBar({ left, right, homeHref = "/dashboard", className }: { left?: ReactNode; right?: ReactNode; homeHref?: string; className?: string }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-rose/70 bg-cream/90 backdrop-blur">
+    <header className={cx("shipit-appbar sticky top-0 z-20 border-b border-rose/70 bg-cream/90 backdrop-blur", className)}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-4">{left}</div>
         <div className="flex items-center gap-4">

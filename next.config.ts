@@ -50,6 +50,10 @@ const nextConfig: NextConfig = {
   // cacheComponents is off on purpose: almost every ShipIt page reads the
   // session cookie, which cacheComponents only allows inside <Suspense>.
   poweredByHeader: false,
+  experimental: {
+    // src/proxy.ts (the firewall) buffers request bodies; uploads go up to 10 MB plus form overhead.
+    proxyClientMaxBodySize: "11mb",
+  },
   devIndicators: false,
   turbopack: {
     rules: {

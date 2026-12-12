@@ -2,12 +2,12 @@
 
 import type { ReactNode } from "react";
 import { ArrowRight, Lock, Plane, Ship, TriangleExclamationPoint, Truck } from "lucide-react";
-import { Accent, Card, Display, HealthBadge, Pill, Stripes, cx, fmtMoney } from "@/components/ui";
+import { Accent, Display, cx, fmtMoney } from "@/components/ui";
 import { ROLE_LABEL } from "@/lib/types";
 import { useRoom } from "./room-context";
 import { Time, relTime } from "./time";
 
-/** Title with the destination in red italic: the deck's heading style. */
+/** Title with the destination as the serif italic accent. */
 function TitleWithAccent({ title, destination }: { title: string; destination: string }) {
   const key = destination.split(",")[0]?.trim() ?? "";
   const at = key ? title.toLowerCase().indexOf(key.toLowerCase()) : -1;
@@ -27,18 +27,18 @@ function TitleWithAccent({ title, destination }: { title: string; destination: s
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({ label, alert, children }: { label: string; alert?: boolean; children: ReactNode }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-2">{label}</dt>
-      <dd className="mt-1 text-sm text-ink">{children}</dd>
+    <div className="shipit-room-fact min-w-0 px-4 py-3.5" data-alert={alert ? "true" : undefined}>
+      <dt className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-[#9fd0d8]">{label}</dt>
+      <dd className="mt-2 text-sm font-semibold text-[#faf8f3] sm:text-[15px]">{children}</dd>
     </div>
   );
 }
 
 function Restricted() {
   return (
-    <span className="inline-flex items-center gap-1 text-muted">
+    <span className="inline-flex items-center gap-1.5 font-normal text-[#e9dfcc]/80">
       <Lock className="h-3.5 w-3.5" aria-hidden />
       Restricted
     </span>
@@ -55,109 +55,119 @@ export function RoomHeader() {
   const ModeIcon = s.mode === "air" ? Plane : s.mode === "road" ? Truck : Ship;
   const cutoffClose = s.status === "active" && Date.parse(s.cutoff) - now < 24 * 60 * 60 * 1000;
   const attention = h.band !== "green";
+  const health = { green: "On track", amber: "At risk", red: "Critical" }[h.band];
+  const healthTone = {
+    green: "border-[#9fd0d8]/40 bg-[#9fd0d8]/15 text-[#bfe3e8]",
+    amber: "border-[#f0c98a]/45 bg-[#f0c98a]/15 text-[#f5d9a8]",
+    red: "border-[#f0a29c]/50 bg-[#9a2f2b]/40 text-[#f8c9c4]",
+  }[h.band];
+  const sub = "mt-1 block text-xs font-normal text-[#e9dfcc]/75";
 
   return (
-    <Card className="relative overflow-hidden p-5 sm:p-7">
-      <Stripes className="absolute -bottom-10 -left-10 h-40 w-40" />
-      <div className="relative">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="break-all font-mono text-xs tracking-wider text-ink-2">{s.code}</span>
-          <HealthBadge band={h.band} score={h.score} />
-          <Pill tone="ink">You: {ROLE_LABEL[room.role]}</Pill>
-          {s.status === "closed" ? <Pill tone="muted">Closed</Pill> : null}
-        </div>
-
-        <Display as="h1" className="mt-3 break-words text-3xl sm:text-4xl">
-          <TitleWithAccent title={s.title} destination={s.destination} />
-        </Display>
-
-        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-ink-2">
-          <span className="break-words">{s.origin}</span>
-          <ArrowRight className="h-4 w-4 shrink-0 text-brand" aria-label="to" />
-          <span className="break-words">{s.destination}</span>
-          <span className="inline-flex items-center gap-1 capitalize text-muted">
-            <ModeIcon className="h-4 w-4" aria-hidden />
-            {s.mode}
-          </span>
-          <Pill tone="muted">{s.incoterm}</Pill>
-        </div>
-        {s.cargo ? <p className="mt-1 break-words text-sm text-muted">{s.cargo}</p> : null}
-
-        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
-          <Fact label="ETD">
-            <Time iso={s.etd} />
-            <span className="block text-xs text-muted">{relTime(s.etd, now)}</span>
-          </Fact>
-          <Fact label="Cutoff">
-            <span className={cx(cutoffClose && "font-semibold text-brand")}>
-              <Time iso={s.cutoff} />
-            </span>
-            <span className={cx("block text-xs", cutoffClose ? "font-medium text-brand" : "text-muted")}>{relTime(s.cutoff, now)}</span>
-          </Fact>
-          <Fact label="Invoice value">
-            {!room.can.canSeeInvoice ? (
-              <Restricted />
-            ) : s.invoiceValue === null ? (
-              <span className="text-muted">Not set</span>
-            ) : (
-              <span className="font-mono">{fmtMoney(s.invoiceValue, s.currency)}</span>
-            )}
-          </Fact>
-          <Fact label="Freight rate">
-            {!room.can.canSeeFreight ? (
-              <Restricted />
-            ) : s.freightRate === null ? (
-              <span className="text-muted">Not set</span>
-            ) : (
-              <span className="font-mono">{fmtMoney(s.freightRate, s.currency)}</span>
-            )}
-          </Fact>
-        </dl>
-
-        <div className="mt-5">
-          <div className="mb-1.5 flex items-center justify-between text-xs text-ink-2">
-            <span>
-              {done} of {total} milestones done
-            </span>
-            <span className="font-mono">{pct}%</span>
-          </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-rose/60" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
-          </div>
-        </div>
-
-        {h.reasons.length > 0 ? (
-          <ul className="mt-5 space-y-1.5 text-sm text-ink-2">
-            {h.reasons.slice(0, 4).map((reason, i) => (
-              <li key={`${i}-${reason}`} className="flex gap-2">
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-muted" aria-hidden />
-                <span className="min-w-0 break-words">{reason}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {h.suggestedAction ? (
-          <div
-            className={cx(
-              "mt-4 flex gap-3 rounded-xl border p-3 text-sm",
-              attention
-                ? h.band === "red"
-                  ? "border-brand/50 bg-brand/5 text-ink"
-                  : "border-warn/50 bg-warn/10 text-ink"
-                : "border-rose bg-cream text-ink-2",
-            )}
-          >
-            {attention ? (
-              <TriangleExclamationPoint className={cx("mt-0.5 h-4 w-4 shrink-0", h.band === "red" ? "text-brand" : "text-warn")} aria-hidden />
-            ) : null}
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em]">Suggested action</p>
-              <p className="mt-0.5 break-words">{h.suggestedAction}</p>
-            </div>
-          </div>
-        ) : null}
+    <section aria-labelledby="shipment-title" className="shipit-room-hero px-5 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="break-all font-mono text-xs tracking-[0.12em] text-[#e9dfcc]/85">{s.code}</span>
+        <span className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold", healthTone)}>
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+          {health}
+          <span className="font-mono tabular-nums opacity-80">{h.score}</span>
+        </span>
+        <span className="rounded-full bg-[#e9dfcc] px-2.5 py-0.5 text-[11px] font-semibold text-[#102f3d]">You: {ROLE_LABEL[room.role]}</span>
+        {s.status === "closed" ? <span className="rounded-full border border-[#faf8f3]/30 px-2.5 py-0.5 text-[11px] font-semibold">Closed</span> : null}
       </div>
-    </Card>
+
+      <Display as="h1" className="mt-4 break-words text-[2.1rem]! leading-[1.04]! text-[#faf8f3]! sm:text-5xl! lg:text-[3.4rem]!">
+        <span id="shipment-title">
+          <TitleWithAccent title={s.title} destination={s.destination} />
+        </span>
+      </Display>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-sm text-[#faf8f3]">
+        <span className="break-words font-medium">{s.origin}</span>
+        <ArrowRight className="h-4 w-4 shrink-0 text-[#79b8c2]" aria-label="to" />
+        <span className="break-words font-medium">{s.destination}</span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#faf8f3]/10 px-2.5 py-0.5 text-xs capitalize">
+          <ModeIcon className="h-3.5 w-3.5" aria-hidden />
+          {s.mode}
+        </span>
+        <span className="rounded-full bg-[#faf8f3]/10 px-2.5 py-0.5 text-xs">{s.incoterm}</span>
+        {s.cargo ? <span className="break-words text-[#e9dfcc]/80">· {s.cargo}</span> : null}
+      </div>
+
+      <dl className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Fact label="ETD">
+          <Time iso={s.etd} />
+          <span className={sub}>{relTime(s.etd, now)}</span>
+        </Fact>
+        <Fact label="Cutoff" alert={cutoffClose}>
+          <Time iso={s.cutoff} />
+          <span className={cx(sub, cutoffClose && "font-semibold text-[#f8c9c4]!")}>{relTime(s.cutoff, now)}</span>
+        </Fact>
+        <Fact label="Invoice value">
+          {!room.can.canSeeInvoice ? (
+            <Restricted />
+          ) : s.invoiceValue === null ? (
+            <span className="font-normal text-[#e9dfcc]/80">Not set</span>
+          ) : (
+            <span className="font-mono text-lg">{fmtMoney(s.invoiceValue, s.currency)}</span>
+          )}
+        </Fact>
+        <Fact label="Freight rate">
+          {!room.can.canSeeFreight ? (
+            <Restricted />
+          ) : s.freightRate === null ? (
+            <span className="font-normal text-[#e9dfcc]/80">Not set</span>
+          ) : (
+            <span className="font-mono text-lg">{fmtMoney(s.freightRate, s.currency)}</span>
+          )}
+        </Fact>
+      </dl>
+
+      <div className="mt-6">
+        <div className="mb-2 flex items-center justify-between text-xs text-[#e9dfcc]">
+          <span>
+            {done} of {total} milestones done
+          </span>
+          <span className="font-mono">{pct}%</span>
+        </div>
+        <div className="flex gap-1.5" role="progressbar" aria-label="Milestones" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          {room.milestones.map((m, i) => (
+            <span key={i} className={cx("h-1.5 flex-1 rounded-full transition-colors", m.status === "done" ? "bg-[#9fd0d8]" : "bg-[#faf8f3]/16")} />
+          ))}
+        </div>
+      </div>
+
+      {h.reasons.length > 0 ? (
+        <ul className="mt-5 space-y-1.5 text-sm text-[#e9dfcc]/90">
+          {h.reasons.slice(0, 4).map((reason, i) => (
+            <li key={`${i}-${reason}`} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#9fd0d8]" aria-hidden />
+              <span className="min-w-0 break-words">{reason}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {h.suggestedAction ? (
+        <div
+          className={cx(
+            "mt-4 flex gap-3 rounded-2xl border p-3.5 text-sm",
+            attention
+              ? h.band === "red"
+                ? "border-[#f0a29c]/50 bg-[#9a2f2b]/35"
+                : "border-[#f0c98a]/45 bg-[#f0c98a]/12"
+              : "border-[#faf8f3]/20 bg-[#faf8f3]/8",
+          )}
+        >
+          {attention ? (
+            <TriangleExclamationPoint className={cx("mt-0.5 h-4 w-4 shrink-0", h.band === "red" ? "text-[#f8c9c4]" : "text-[#f5d9a8]")} aria-hidden />
+          ) : null}
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-[#9fd0d8]">Suggested action</p>
+            <p className="mt-1 break-words">{h.suggestedAction}</p>
+          </div>
+        </div>
+      ) : null}
+    </section>
   );
 }

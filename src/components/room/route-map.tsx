@@ -60,16 +60,16 @@ export function RouteMap() {
           if (errors >= 3) setTilesFailed(true);
         })
         .addTo(map);
-      const line = L.polyline(unwrap(g.points), { color: "#a8141f", weight: 2, dashArray: "6 6", opacity: 0.9 }).addTo(map);
+      const line = L.polyline(unwrap(g.points), { color: "#287f8e", weight: 2, dashArray: "6 6", opacity: 0.9 }).addTo(map);
       // Circle markers instead of the default image icons, which break under bundlers.
-      L.circleMarker([origin.lat, origin.lon], { radius: 6, color: "#15202b", fillColor: "#fffaf7", fillOpacity: 1, weight: 2 })
+      L.circleMarker([origin.lat, origin.lon], { radius: 6, color: "#102f3d", fillColor: "#fffaf7", fillOpacity: 1, weight: 2 })
         .bindTooltip(origin.name)
         .addTo(map);
-      L.circleMarker([destination.lat, destination.lon], { radius: 6, color: "#a8141f", fillColor: "#a8141f", fillOpacity: 1, weight: 2 })
+      L.circleMarker([destination.lat, destination.lon], { radius: 6, color: "#287f8e", fillColor: "#287f8e", fillOpacity: 1, weight: 2 })
         .bindTooltip(destination.name)
         .addTo(map);
       if (g.pos) {
-        L.circleMarker(g.pos, { radius: 8, color: "#a8141f", fillColor: "#ffffff", fillOpacity: 1, weight: 3 })
+        L.circleMarker(g.pos, { radius: 8, color: "#102f3d", fillColor: "#ffffff", fillOpacity: 1, weight: 3 })
           .bindTooltip("Shipment (estimated)")
           .addTo(map);
       }
@@ -89,9 +89,9 @@ export function RouteMap() {
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-3 p-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-ink-2">Route</p>
-          <p className="mt-1 break-words text-sm text-ink">
-            {r.origin?.name ?? room.shipment.origin} <span className="text-brand">-&gt;</span> {r.destination?.name ?? room.shipment.destination}
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-ok">Route</p>
+          <p className="mt-1 break-words text-[15px] font-semibold text-ink">
+            {r.origin?.name ?? room.shipment.origin} <span className="text-ok">-&gt;</span> {r.destination?.name ?? room.shipment.destination}
             {r.distanceKm ? <span className="text-muted"> - about {r.distanceKm.toLocaleString("en-US")} km straight line</span> : null}
           </p>
           <p className="mt-1 text-xs text-muted">
@@ -103,7 +103,7 @@ export function RouteMap() {
         </div>
         {r.eta ? (
           <div className="text-right">
-            <p className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-ink-2">
+            <p className="inline-flex items-center gap-1 font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-ok">
               <Navigation className="h-3.5 w-3.5" aria-hidden />
               ETA (estimate)
             </p>

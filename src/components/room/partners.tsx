@@ -6,6 +6,7 @@ import { Button, Card, CardTitle, Field, Input, Pill, SectionLabel, Select, cx }
 import { ROLE_LABEL } from "@/lib/types";
 import { apiPost } from "./api";
 import { ErrorLine, useAction, useRoom } from "./room-context";
+import { ShareRoom } from "./share-room";
 import { Time } from "./time";
 
 const INVITE_ROLES = ["forwarder", "cha", "transporter"] as const;
@@ -17,6 +18,7 @@ export function Partners({ workspace = false }: { workspace?: boolean } = {}) {
   return (
     <div>
       {workspace ? null : <SectionLabel index="06">Partners</SectionLabel>}
+      {workspace && room.sharing ? <div className="mb-4"><ShareRoom /></div> : null}
       {workspace && room.can.canInvite ? <InviteForm workspace /> : null}
       <Card className={workspace && !room.can.canInvite ? "p-4" : "mt-4"}>
         {workspace ? <CardTitle>Shipment partners</CardTitle> : null}
@@ -41,6 +43,7 @@ export function Partners({ workspace = false }: { workspace?: boolean } = {}) {
         </ul>
       </Card>
       {!workspace && room.can.canInvite ? <InviteForm /> : null}
+      {!workspace && room.sharing ? <div className="mt-4"><ShareRoom /></div> : null}
     </div>
   );
 }
@@ -135,7 +138,7 @@ function InviteForm({ workspace = false }: { workspace?: boolean } = {}) {
               Valid 72 h, until <Time iso={invite.expiresAt} />
             </span>
           </div>
-          {copied === "failed" ? <p className="mt-2 text-xs text-brand">Copy was blocked by the browser. Select the link and copy it by hand.</p> : null}
+          {copied === "failed" ? <p className="mt-2 text-xs text-danger">Copy was blocked by the browser. Select the link and copy it by hand.</p> : null}
         </div>
       ) : null}
     </Card>

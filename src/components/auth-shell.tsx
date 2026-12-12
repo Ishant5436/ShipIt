@@ -1,39 +1,26 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { Card, Display, Logo, SectionLabel, Stripes } from "./ui";
+import { HeroAuthLayout } from "./auth/hero-auth";
 
-/** Shared frame for sign-in, forgot-password and reset-password pages. */
+/** Shared frame for forgot-password and reset-password: the same hero layout as sign-in. */
 export function AuthShell({
   label,
   title,
+  accent,
   intro,
   children,
   footer,
 }: {
   label: string;
-  title: ReactNode;
+  title: string;
+  accent: string;
   intro?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
 }) {
   return (
-    <>
-      <header className="border-b border-rose/70">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-end px-4 sm:px-6">
-          <Link href="/" aria-label="ShipIt home">
-            <Logo />
-          </Link>
-        </div>
-      </header>
-      <main className="relative mx-auto w-full max-w-md flex-1 px-4 py-10 sm:py-16">
-        <Stripes className="absolute -left-24 bottom-6 hidden h-40 w-40 sm:block" />
-        <SectionLabel>{label}</SectionLabel>
-        <Display className="mt-4">{title}</Display>
-        {intro ? <p className="mt-3 text-sm leading-relaxed text-muted">{intro}</p> : null}
-        <Card className="mt-6">{children}</Card>
-        {footer ? <div className="mt-5 text-sm text-muted">{footer}</div> : null}
-      </main>
-    </>
+    <HeroAuthLayout eyebrow={label} title={title} accent={accent} intro={intro} footer={footer}>
+      {children}
+    </HeroAuthLayout>
   );
 }
 

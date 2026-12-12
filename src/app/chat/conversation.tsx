@@ -65,7 +65,7 @@ export function Conversation({ initial }: { initial: RoomData }) {
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <div className="hidden text-right xl:block">
-                <p className="font-mono text-[11px] font-semibold tracking-wide text-[#1f4c43]">{shipment.code}</p>
+                <p className="font-mono text-[11px] font-semibold tracking-wide text-[#1f6773]">{shipment.code}</p>
                 <p className="shipit-chat-route mt-0.5 text-[11px]">{members.length} {members.length === 1 ? "partner" : "partners"}</p>
               </div>
               <Link href={"/s/" + shipment.id} className="shipit-chat-details inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold sm:px-4">

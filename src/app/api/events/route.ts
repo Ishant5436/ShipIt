@@ -1,12 +1,13 @@
 import { cols } from "@/lib/db";
-import { HttpError, errorResponse, requireMember, requireUser } from "@/lib/access";
+import { HttpError, errorResponse, requireUser } from "@/lib/access";
+import { requireChatAccess } from "@/lib/room-codes";
 import { subscribe, type RoomEvent } from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Local-mode realtime: Server-Sent Events fed by the in-process bus.
- * ?shipment=<id> streams one room (membership checked); ?shipment=* streams
+ * ?shipment=<id> streams one room (member or chat guest); ?shipment=* streams
  * hints for every shipment the user belongs to (the dashboard).
  */
 export async function GET(req: Request) {
@@ -26,7 +27,8 @@ export async function GET(req: Request) {
       if (shipment !== `user:${user._id}`) throw new HttpError(403, "Not your notifications");
       allowed = () => true;
     } else {
-      await requireMember(shipment);
+      // Events are invalidation hints only (no data), so chat guests may listen too.
+      await requireChatAccess(shipment);
       allowed = () => true;
     }
   } catch (err) {

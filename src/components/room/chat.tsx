@@ -11,6 +11,7 @@ import { ErrorLine, useAction, useRoom } from "./room-context";
 import { Time } from "./time";
 
 function roleText(role: string | null): string | null {
+  if (role === "guest") return "Guest";
   return role && (ROLES as readonly string[]).includes(role) ? ROLE_LABEL[role as Role] : null;
 }
 
@@ -69,10 +70,10 @@ export function ChatThread({ visible, workspace = false, onDocuments }: {
           {room.messages.length === 0 ? (
             workspace ? (
               <div className="m-auto w-full max-w-xs px-5 py-10 text-center">
-                <span aria-hidden className="mx-auto mb-3 grid size-11 place-items-center rounded-[0.9rem] bg-[#d9eadc] text-[#195849]">
+                <span aria-hidden className="mx-auto mb-3 grid size-11 place-items-center rounded-[0.9rem] bg-[#e9dfcc] text-[#1f6773]">
                   <MessagesSquare className="size-5" strokeWidth={1.75} />
                 </span>
-                <p className="text-lg leading-tight font-bold text-[#173a32]">Start the conversation</p>
+                <p className="text-lg leading-tight font-bold text-[#102f3d]">Start the conversation</p>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted">Send a message to the partners on this shipment.</p>
               </div>
             ) : (
@@ -157,7 +158,7 @@ function MessageItem({ message: m, mine, workspace }: { message: RoomMessage; mi
         <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-ink text-cream" aria-hidden>
           <Bot className="size-4" />
         </span>
-        <div className="min-w-0 max-w-[88%] rounded-2xl border border-brand/30 bg-white p-3 shadow-[0_1px_0_rgba(168,20,31,0.06)]">
+        <div className="min-w-0 max-w-[88%] rounded-2xl border border-brand/30 bg-white p-3 shadow-[0_1px_0_rgba(16,47,61,0.06)]">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span className="font-semibold text-ink">{m.name}</span>
             <Pill tone="ink">AI agent</Pill>
@@ -334,8 +335,8 @@ export function AskBox({ workspace = false }: { workspace?: boolean }) {
   };
 
   return (
-    <Card className={workspace ? "border-[#dbe5d9]! bg-white! p-4" : "mt-4"}>
-      <CardTitle aside={<Sparkles className={cx("size-4", workspace ? "text-[#235748]" : "text-brand")} aria-hidden />}>Ask ShipIt</CardTitle>
+    <Card className={workspace ? "border-[#e9dfcc]! bg-white! p-4" : "mt-4"}>
+      <CardTitle aside={<Sparkles className={cx("size-4", workspace ? "text-[#1f6773]" : "text-brand")} aria-hidden />}>Ask ShipIt</CardTitle>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -365,7 +366,7 @@ export function AskBox({ workspace = false }: { workspace?: boolean }) {
             onClick={() => void ask(s)}
             className={cx(
               "min-h-10 rounded-full border px-3 text-xs text-ink-2 disabled:opacity-50",
-              workspace ? "border-[#dbe5d9] bg-[#f3f8f1] hover:border-[#69977d] hover:text-[#235748]" : "border-rose hover:border-brand hover:text-brand",
+              workspace ? "border-[#e9dfcc] bg-[#faf8f3] hover:border-[#a3b3b8] hover:text-[#1f6773]" : "border-rose hover:border-brand hover:text-brand",
             )}
           >
             {s}
@@ -375,7 +376,7 @@ export function AskBox({ workspace = false }: { workspace?: boolean }) {
       <ErrorLine message={error} />
       <div aria-live="polite">
         {result ? (
-          <div className={cx("mt-3 rounded-xl border p-3", workspace ? "border-[#d4e3d7] bg-[#ecf5ec]" : "border-rose bg-cream/60")}>
+          <div className={cx("mt-3 rounded-xl border p-3", workspace ? "border-[#e9dfcc] bg-[#faf8f3]" : "border-rose bg-cream/60")}>
             <p className="break-words text-xs text-muted">You asked: {result.question}</p>
             <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink">{result.answer}</p>
             <div className="mt-2">

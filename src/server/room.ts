@@ -1,3 +1,4 @@
+import { formatCode, liveCode } from "@/lib/room-codes";
 import { z } from "zod";
 import { cols } from "@/lib/db";
 import { HttpError, canSee, redactShipment, redactVersion, scrubRestricted, type MemberContext } from "@/lib/access";
@@ -97,6 +98,14 @@ function auditSummary(action: string, d: Record<string, unknown>): string {
   switch (action) {
     case "shipment.created":
       return "created the shipment";
+    case "share_code.created":
+      return "created a new chat share code";
+    case "share_code.revoked":
+      return "turned off the chat share code";
+    case "guest.joined":
+      return "joined the chat as a guest with a share code";
+    case "guest.removed":
+      return `removed ${str(d, "name") || "a guest"} from the chat`;
     case "member.invited":
       return `invited a partner as ${roleLabel(str(d, "role"))}`;
     case "milestone.done": {
@@ -162,7 +171,7 @@ export async function getRoom(ctx: MemberContext) {
   const role = ctx.role;
   const isBoss = role === "exporter" || role === "admin";
 
-  const [memberRows, milestoneRows, documentRows, versionRows, taskRows, issueRows, messageRows, auditRows, quoteRows] =
+  const [memberRows, milestoneRows, documentRows, versionRows, taskRows, issueRows, messageRows, auditRows, quoteRows, shareCodeRow, guestRows] =
     await Promise.all([
       c.members.find({ shipmentId }).toArray(),
       c.milestones.find({ shipmentId }).sort({ order: 1 }).toArray(),
@@ -173,6 +182,8 @@ export async function getRoom(ctx: MemberContext) {
       c.messages.find({ shipmentId }).sort({ createdAt: -1 }).limit(100).toArray(),
       c.audit.find({ shipmentId }).sort({ at: -1 }).limit(50).toArray(),
       c.quotes.find({ shipmentId }).sort({ amount: 1 }).toArray(),
+      isBoss ? liveCode(shipmentId) : Promise.resolve(null),
+      isBoss ? c.guests.find({ shipmentId, removedAt: null }).sort({ joinedAt: -1 }).toArray() : Promise.resolve([]),
     ]);
 
   // One user lookup for every id we need a name for.
@@ -183,7 +194,11 @@ export async function getRoom(ctx: MemberContext) {
     wanted.add(v.uploadedBy);
     if (v.approval.by) wanted.add(v.approval.by);
   }
-  for (const t of taskRows) wanted.add(t.createdBy);
+  for (const g of guestRows) wanted.add(g.userId);
+  for (const t of taskRows) {
+    wanted.add(t.createdBy);
+    if (t.assigneeId) wanted.add(t.assigneeId);
+  }
   for (const i of issueRows) {
     wanted.add(i.source);
     if (i.resolvedBy) wanted.add(i.resolvedBy);
@@ -319,6 +334,8 @@ export async function getRoom(ctx: MemberContext) {
       id: t._id,
       title: scrub(t.title),
       assigneeRole: t.assigneeRole,
+      assigneeName: nameOf(t.assigneeId),
+      milestoneKey: t.milestoneKey ?? null,
       dueAt: iso(t.dueAt),
       status: t.status,
       nudgeCount: t.nudge_count,
@@ -493,7 +510,21 @@ export async function getRoom(ctx: MemberContext) {
     audit,
     quotes,
     route,
-    can: {
+    /** Chat share code and guests: exporter and admin only. */
+    sharing: isBoss
+      ? {
+          code: shareCodeRow ? formatCode(shareCodeRow.code) : null,
+          expiresAt: shareCodeRow ? shareCodeRow.expiresAt.toISOString() : null,
+          uses: shareCodeRow?.uses ?? 0,
+          guests: guestRows.map((g) => ({
+            id: g._id,
+            name: users.get(g.userId)?.name ?? "Guest",
+            email: users.get(g.userId)?.email ?? "",
+            joinedAt: g.joinedAt.toISOString(),
+          })),
+        }
+      : null,
+        can: {
       canInvite: isBoss,
       canApprove: isBoss,
       /** Quotes tab: visible to freight-rate roles; forwarders post while booking is open, the exporter accepts. */

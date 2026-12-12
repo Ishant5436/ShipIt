@@ -40,7 +40,11 @@ export function Timeline({ workspace = false }: { workspace?: boolean } = {}) {
             const ownerNames = isNext ? room.members.filter((member) => member.role === m.ownerRole).map((member) => member.name) : [];
             const last = i === room.milestones.length - 1;
             const busy = action.pending === m.key;
-            const overdue = !done && m.dueAt !== null && Date.parse(m.dueAt) < now;
+            // Overdue when its own due time has passed, or a task that leads to it is overdue.
+            const lateTask = done
+              ? undefined
+              : room.tasks.find((t) => t.status === "open" && t.milestoneKey === m.key && t.dueAt !== null && Date.parse(t.dueAt) < now);
+            const overdue = !done && ((m.dueAt !== null && Date.parse(m.dueAt) < now) || lateTask !== undefined);
             return (
               <li key={m.key} className={cx("relative flex gap-3 last:pb-0", workspace ? "pb-4" : "pb-6")}>
                 {!last ? <span aria-hidden className={cx("absolute bottom-0 left-4 top-9 w-px -translate-x-1/2", done ? "bg-ok/50" : "bg-rose")} /> : null}
@@ -53,11 +57,12 @@ export function Timeline({ workspace = false }: { workspace?: boolean } = {}) {
                 >
                   {done ? <Check className="h-4 w-4" /> : isNext ? <span className="h-2.5 w-2.5 rounded-full bg-brand" /> : null}
                 </span>
-                <div className={cx("min-w-0 flex-1", isNext && "rounded-xl border border-brand/40 bg-cream/70 p-3 -mt-1")}>
+                <div className={cx("min-w-0 flex-1", isNext && "rounded-xl border border-ok/40 bg-cream/70 p-3 -mt-1")}>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className={cx("font-semibold text-ink", isNext ? "text-base" : "text-sm", !done && !isNext && "text-ink-2")}>{m.label}</span>
                     {isNext ? <Pill tone="brand">Next</Pill> : null}
                     <Pill tone="muted">{ROLE_LABEL[m.ownerRole]}</Pill>
+                    {overdue ? <Pill tone="red">Overdue</Pill> : null}
                   </div>
                   {done ? (
                     <p className="mt-1 break-words text-xs text-muted">
@@ -65,7 +70,7 @@ export function Timeline({ workspace = false }: { workspace?: boolean } = {}) {
                       {m.doneByName ? ` by ${m.doneByName}` : ""}
                     </p>
                   ) : (
-                    <p className={cx("mt-1 text-xs", overdue ? "font-medium text-brand" : "text-muted")}>
+                    <p className={cx("mt-1 text-xs", overdue ? "font-medium text-danger" : "text-muted")}>
                       {isNext && ownMilestone ? "Waiting on you" : `Waiting on ${ROLE_LABEL[m.ownerRole]}`}
                       {ownerNames.length > 0 && !ownMilestone ? ` - ${ownerNames.join(", ")}` : null}
                       {m.dueAt ? (
@@ -76,6 +81,12 @@ export function Timeline({ workspace = false }: { workspace?: boolean } = {}) {
                       ) : null}
                     </p>
                   )}
+                  {lateTask ? (
+                    <p className="mt-1 break-words text-xs font-medium text-[#9a2f2b]">
+                      Task overdue: {lateTask.title}
+                      {lateTask.assigneeName ? ` (${lateTask.assigneeName})` : ""}, due <Time iso={lateTask.dueAt} /> ({relTime(lateTask.dueAt!, now)})
+                    </p>
+                  ) : null}
                   {m.note ? <p className="mt-1 break-words text-sm italic text-ink-2">&quot;{m.note}&quot;</p> : null}
                   {!done && !canMark && room.can.blockers[m.key] && (isNext || m.ownerRole === room.role) ? (
                     <p className="mt-1 text-xs font-medium text-warn">{room.can.blockers[m.key]}</p>

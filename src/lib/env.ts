@@ -53,4 +53,6 @@ export const modes = {
   resend: Boolean(env.resendKey),
   /** Gemini takes precedence when configured. Anthropic also requires its model ID. */
   ai: Boolean(env.geminiKey || (env.anthropicKey && env.aiModel)),
+  /** "Continue with Google" needs an OAuth web client (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET). */
+  google: Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
 };

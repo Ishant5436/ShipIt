@@ -1,0 +1,97 @@
+/*
+ * Shipment room in the ShipIt palette (Figma "Shipment room"): deep ocean,
+ * warm sand, ocean teal, ivory and slate. The room's panels are built from
+ * the shared tokens, so re-tinting them here restyles every panel; red stays
+ * only for real problems through --color-danger.
+ */
+.shipit-room {
+  --color-brand: #102f3d;
+  --color-brand-deep: #0a2230;
+  --color-ink: #102f3d;
+  --color-ink-2: #2b4652;
+  --color-muted: #50676f;
+  --color-cream: #f3ede1;
+  --color-paper: #ffffff;
+  --color-rose: #e4dccb;
+  --color-ok: #287f8e;
+  --color-warn: #8a5a14;
+  --color-danger: #9a2f2b;
+  --font-display: var(--landing-heading), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--landing-mono), ui-monospace, monospace;
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  background: #faf8f3;
+  color: #102f3d;
+  font-family: var(--landing-body), var(--font-sans);
+}
+
+.shipit-room ::selection { background: #287f8e33; }
+
+.shipit-room .font-display {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.shipit-room .shipit-accent {
+  font-family: var(--brand-serif), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: #287f8e;
+}
+
+.shipit-room .shipit-section-label {
+  font-family: var(--landing-mono), ui-monospace, monospace;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: #287f8e;
+}
+
+.shipit-room .shipit-section-rule { background: #102f3d1f; }
+
+.shipit-room .shipit-appbar {
+  border-color: #102f3d1a;
+  background: #faf8f3e6;
+}
+
+.shipit-room :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #287f8e;
+  outline-offset: 2px;
+}
+
+/* Header hero: deep ocean with faint chart lines, as on the dashboard. */
+.shipit-room-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: clamp(1.25rem, 3vw, 1.65rem);
+  background: #102f3d;
+  color: #faf8f3;
+}
+
+.shipit-room-hero::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    repeating-radial-gradient(circle at 88% 130%, transparent 0 46px, #e9dfcc17 47px 48px),
+    linear-gradient(#e9dfcc0a 1px, transparent 1px),
+    linear-gradient(90deg, #e9dfcc0a 1px, transparent 1px);
+  background-size: auto, 64px 64px, 64px 64px;
+  content: "";
+  pointer-events: none;
+}
+
+.shipit-room-hero .shipit-accent { color: #e9dfcc; }
+.shipit-room-hero :where(a, button):focus-visible { outline-color: #e9dfcc; }
+
+.shipit-room-fact {
+  border: 1px solid #faf8f329;
+  border-radius: 1.1rem;
+  background: #faf8f312;
+}
+
+.shipit-room-fact[data-alert="true"] {
+  border-color: #e0868066;
+  background: #9a2f2b40;
+}

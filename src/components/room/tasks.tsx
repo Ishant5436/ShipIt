@@ -72,9 +72,9 @@ function TaskRow({ task: t }: { task: RoomTask }) {
         ) : null}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-        <Pill tone="muted">{ROLE_LABEL[t.assigneeRole]}</Pill>
+        <Pill tone="muted">{t.assigneeName ? `${t.assigneeName} - ${ROLE_LABEL[t.assigneeRole]}` : ROLE_LABEL[t.assigneeRole]}</Pill>
         {isOpen && t.dueAt ? (
-          <span className={cx(overdue ? "font-semibold text-brand" : "text-muted")}>
+          <span className={cx(overdue ? "rounded-full bg-[#fde3df] px-2 py-0.5 font-semibold text-[#9a2f2b]" : "text-muted")}>
             {overdue ? "Overdue: " : "Due "}
             <Time iso={t.dueAt} /> ({relTime(t.dueAt, now)})
           </span>
@@ -101,7 +101,12 @@ function AddTask({ workspace }: { workspace: boolean }) {
   const { room } = useRoom();
   const action = useAction();
   const [title, setTitle] = useState("");
-  const [assignee, setAssignee] = useState<(typeof ASSIGNABLE)[number]>("transporter");
+  // Assign to a named partner in this room, or to whoever holds a role.
+  const partners = room.members.filter((m) => (ASSIGNABLE as readonly string[]).includes(m.role));
+  const [assignee, setAssignee] = useState<string>(() => {
+    const transporter = partners.find((m) => m.role === "transporter");
+    return transporter ? `user:${transporter.userId}` : "role:transporter";
+  });
   const [due, setDue] = useState("");
 
   const submit = async (e: FormEvent) => {
@@ -109,8 +114,13 @@ function AddTask({ workspace }: { workspace: boolean }) {
     if (!title.trim()) return;
     // datetime-local has no zone: read it in the browser's zone and send an ISO instant.
     const dueAt = due && Number.isFinite(Date.parse(due)) ? new Date(due).toISOString() : undefined;
+    const [kind, value] = assignee.split(":") as ["user" | "role", string];
+    const member = kind === "user" ? partners.find((m) => m.userId === value) : undefined;
+    const target = member
+      ? { assigneeRole: member.role, assigneeId: member.userId }
+      : { assigneeRole: value as (typeof ASSIGNABLE)[number] };
     const ok = await action.run("add", () =>
-      apiPost(`/api/shipments/${room.shipment.id}/tasks`, { title: title.trim(), assigneeRole: assignee, dueAt }),
+      apiPost(`/api/shipments/${room.shipment.id}/tasks`, { title: title.trim(), ...target, dueAt }),
     );
     if (ok) {
       setTitle("");
@@ -131,15 +141,26 @@ function AddTask({ workspace }: { workspace: boolean }) {
           </Field>
         </div>
         <Field label="Assign to">
-          <Select value={assignee} onChange={(e) => setAssignee(e.target.value as (typeof ASSIGNABLE)[number])}>
-            {ASSIGNABLE.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
-            ))}
+          <Select value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+            {partners.length > 0 ? (
+              <optgroup label="Partners in this shipment">
+                {partners.map((m) => (
+                  <option key={m.userId} value={`user:${m.userId}`}>
+                    {m.name} - {ROLE_LABEL[m.role]}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            <optgroup label="Anyone with the role">
+              {ASSIGNABLE.map((r) => (
+                <option key={r} value={`role:${r}`}>
+                  {ROLE_LABEL[r]}
+                </option>
+              ))}
+            </optgroup>
           </Select>
         </Field>
-        <Field label="Due (optional)">
+        <Field label="Due by (optional)">
           <Input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} />
         </Field>
         <div className={workspace ? undefined : "sm:col-span-2"}>

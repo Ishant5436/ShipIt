@@ -2,23 +2,28 @@
 
 import Link from "next/link";
 import { useRef, type KeyboardEvent, type RefObject } from "react";
-import { ArrowRight, ArrowUpRight, ClipboardList, Files, LayoutGrid, Route, Users, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Clock3, ClipboardList, Files, History, LayoutGrid, Route, ScanSearch, Users, X } from "lucide-react";
+import { Activity } from "@/components/room/activity";
 import { AskBox } from "@/components/room/chat";
 import { Documents } from "@/components/room/documents";
 import { IssuesPanel } from "@/components/room/issues";
+import { MismatchChecker } from "@/components/room/mismatch-checker";
 import { Partners } from "@/components/room/partners";
 import { useRoom } from "@/components/room/room-context";
 import { TasksPanel } from "@/components/room/tasks";
 import { Timeline } from "@/components/room/timeline";
 import { cx } from "@/components/ui";
 import type { FlowSection } from "@/lib/flows";
+import { ROLE_LABEL } from "@/lib/types";
 
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
+  { id: "milestones", label: "Timeline", icon: Route },
   { id: "documents", label: "Documents", icon: Files },
+  { id: "checks", label: "Checks", icon: ScanSearch },
   { id: "tasks", label: "Tasks", icon: ClipboardList },
-  { id: "milestones", label: "Milestones", icon: Route },
   { id: "partners", label: "Partners", icon: Users },
+  { id: "activity", label: "Activity", icon: History },
 ] as const;
 
 export type WorkspaceTab = (typeof TABS)[number]["id"];
@@ -28,6 +33,7 @@ const toolForSection: Partial<Record<FlowSection, WorkspaceTab>> = {
   documents: "documents",
   tasks: "tasks",
   partners: "partners",
+  activity: "activity",
 };
 
 export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpen, onClose }: {
@@ -39,16 +45,24 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
   onOpen: (tab: WorkspaceTab, trigger: HTMLButtonElement) => void;
   onClose: () => void;
 }) {
-  const { room } = useRoom();
+  const { room, now } = useRoom();
   const closeButton = useRef<HTMLButtonElement>(null);
   const buttons = useRef<Partial<Record<WorkspaceTab, HTMLButtonElement>>>({});
   const openTasks = room.tasks.filter((task) => task.status === "open").length;
   const documents = room.documents.length;
   const completedMilestones = room.milestones.filter((milestone) => milestone.status === "done").length;
-  const badges = {
+  const openIssues = room.issues.filter((issue) => issue.status === "open").length;
+  const overdueTasks = room.tasks.filter((task) => task.status === "open" && task.dueAt !== null && Date.parse(task.dueAt) < now).length;
+  const badges: Record<WorkspaceTab, { number: number | string; description: string; alert?: boolean } | null> = {
     overview: null,
+    activity: null,
+    checks: openIssues > 0 ? { number: openIssues, description: `${openIssues} open issue${openIssues === 1 ? "" : "s"}`, alert: true } : null,
     documents: documents > 0 ? { number: documents, description: `${documents} document type${documents === 1 ? "" : "s"}` } : null,
-    tasks: openTasks > 0 ? { number: openTasks, description: `${openTasks} open task${openTasks === 1 ? "" : "s"}` } : null,
+    tasks: openTasks > 0 ? {
+      number: openTasks,
+      description: `${openTasks} open task${openTasks === 1 ? "" : "s"}${overdueTasks > 0 ? `, ${overdueTasks} overdue` : ""}`,
+      alert: overdueTasks > 0,
+    } : null,
     milestones: room.milestones.length > 0 ? {
       number: completedMilestones + "/" + room.milestones.length,
       description: completedMilestones + " of " + room.milestones.length + " complete",
@@ -67,6 +81,12 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
     const index = TABS.findIndex((item) => item.id === tab);
     let nextIndex: number;
     switch (event.key) {
+      case "ArrowUp":
+        nextIndex = Math.max(0, index - 4);
+        break;
+      case "ArrowDown":
+        nextIndex = Math.min(TABS.length - 1, index + 4);
+        break;
       case "ArrowLeft":
         nextIndex = (index + TABS.length - 1) % TABS.length;
         break;
@@ -89,14 +109,16 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
   const panels = {
     overview: <WorkspaceOverview onSelect={focusTab} />,
     documents: <Documents workspace />,
-    tasks: (
+    checks: (
       <div className="space-y-6">
-        <TasksPanel workspace />
+        <MismatchChecker />
         {room.issues.length > 0 ? <IssuesPanel /> : null}
       </div>
     ),
+    tasks: <TasksPanel workspace />,
     milestones: <Timeline workspace />,
     partners: <Partners workspace />,
+    activity: <Activity workspace />,
   };
 
   return (
@@ -112,7 +134,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
         }
       }}
     >
-      <div className="shipit-tool-mobile grid grid-cols-5 gap-1 px-3 py-1.5 lg:hidden" role="group" aria-label="Open a shipment tool">
+      <div className="shipit-tool-mobile grid grid-cols-4 gap-1 px-3 py-1.5 lg:hidden" role="group" aria-label="Open a shipment tool">
         {TABS.map(({ id: tab, label, icon: Icon }) => (
           <button
             key={tab}
@@ -132,8 +154,8 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
         ))}
       </div>
       <div className="shipit-tool-header hidden shrink-0 px-3 pb-3 pt-4 lg:block xl:px-4">
-        <h2 className="mb-3 px-1 text-sm font-bold tracking-tight text-[#193830]">Shipment tools</h2>
-        <div role="tablist" aria-label="Shipment tools" className="shipit-tool-tablist grid grid-cols-5 gap-1 rounded-xl p-1">
+        <h2 className="mb-3 px-1 text-sm font-bold tracking-tight text-[#102f3d]">Shipment tools</h2>
+        <div role="tablist" aria-label="Shipment tools" className="shipit-tool-tablist grid grid-cols-4 gap-1 rounded-xl p-1">
           {TABS.map(({ id: tab, label, icon: Icon }) => {
             const selected = active === tab;
             const badge = badges[tab];
@@ -158,7 +180,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
               >
                 <span aria-hidden="true" className="flex h-4 items-center gap-1">
                   <Icon className="size-4" />
-                  {badge ? <span className="shipit-tool-badge rounded-full px-1 text-[10px] leading-4 tabular-nums">{badge.number}</span> : null}
+                  {badge ? <span data-alert={badge.alert ? "true" : undefined} className="shipit-tool-badge rounded-full px-1 text-[10px] leading-4 tabular-nums">{badge.number}</span> : null}
                 </span>
                 <span>{label}</span>
                 {badge ? <span className="sr-only">, {badge.description}</span> : null}
@@ -172,7 +194,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
         expanded ? "flex" : "hidden lg:flex",
       )}>
         <div className="shipit-tool-mobile-heading flex items-center justify-between gap-2 px-4 lg:hidden">
-          <h2 className="text-sm font-bold text-[#193830]">{TABS.find(({ id: tab }) => tab === active)?.label}</h2>
+          <h2 className="text-sm font-bold text-[#102f3d]">{TABS.find(({ id: tab }) => tab === active)?.label}</h2>
           <button
             ref={closeButton}
             type="button"
@@ -202,8 +224,11 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
 }
 
 function WorkspaceOverview({ onSelect }: { onSelect: (tab: WorkspaceTab) => void }) {
-  const { room } = useRoom();
+  const { room, now } = useRoom();
   const { nextActions, shipment } = room;
+  const overdue = overdueItems(room, now);
+  const done = room.milestones.filter((m) => m.status === "done").length;
+  const openIssues = room.issues.filter((i) => i.status === "open");
   const action = nextActions[0];
   const actionTab = action ? toolForSection[action.section] : undefined;
   const actionable = action && action.kind !== "wait" && action.kind !== "done";
@@ -211,20 +236,20 @@ function WorkspaceOverview({ onSelect }: { onSelect: (tab: WorkspaceTab) => void
   return (
     <div className="space-y-3">
       {action ? (
-        <section aria-label="Your next step" className="min-w-0 rounded-2xl border border-[#d4e3d7] bg-[#eaf4eb] p-4">
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#235748]">
+        <section aria-label="Your next step" className="min-w-0 rounded-2xl border border-[#e9dfcc] bg-[#f3ede1] p-4">
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#1f6773]">
             <Route className="size-4 shrink-0" aria-hidden="true" />
             <h3>Your next step</h3>
           </div>
           {actionable && actionTab ? (
-            <button type="button" onClick={() => onSelect(actionTab)} className="group flex min-h-8 items-center gap-1.5 text-left font-semibold text-ink underline-offset-4 hover:text-[#235748] hover:underline">
+            <button type="button" onClick={() => onSelect(actionTab)} className="group flex min-h-8 items-center gap-1.5 text-left font-semibold text-ink underline-offset-4 hover:text-[#1f6773] hover:underline">
               <span className="min-w-0 break-words">{action.title}</span>
-              <ArrowRight className="size-4 shrink-0 text-[#235748]" aria-hidden="true" />
+              <ArrowRight className="size-4 shrink-0 text-[#1f6773]" aria-hidden="true" />
             </button>
           ) : actionable ? (
-            <Link href={`/s/${shipment.id}?section=${action.section}`} className="inline-flex min-h-8 items-center gap-1.5 font-semibold text-ink underline-offset-4 hover:text-[#235748] hover:underline">
+            <Link href={`/s/${shipment.id}?section=${action.section}`} className="inline-flex min-h-8 items-center gap-1.5 font-semibold text-ink underline-offset-4 hover:text-[#1f6773] hover:underline">
               <span className="min-w-0 break-words">{action.title}</span>
-              <ArrowUpRight className="size-4 shrink-0 text-[#235748]" aria-hidden="true" />
+              <ArrowUpRight className="size-4 shrink-0 text-[#1f6773]" aria-hidden="true" />
             </Link>
           ) : (
             <p className="break-words font-semibold text-ink">{action.title}</p>
@@ -233,8 +258,72 @@ function WorkspaceOverview({ onSelect }: { onSelect: (tab: WorkspaceTab) => void
         </section>
       ) : null}
 
+      <section aria-label="Shipment status" className="grid grid-cols-3 gap-2">
+        <StatButton label="Milestones" value={`${done}/${room.milestones.length}`} onClick={() => onSelect("milestones")} />
+        <StatButton label="Overdue" value={String(overdue.length)} alert={overdue.length > 0} onClick={() => onSelect(overdue.some((o) => o.kind === "task") ? "tasks" : "milestones")} />
+        <StatButton label="Open issues" value={String(openIssues.length)} alert={openIssues.length > 0} onClick={() => onSelect("checks")} />
+      </section>
+
+      {overdue.length > 0 ? (
+        <section aria-labelledby="overdue-title" className="rounded-2xl border border-[#f2c9c2] bg-[#fdf3f1] p-3.5">
+          <h3 id="overdue-title" className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#8a2b26]">
+            <Clock3 className="size-3.5" aria-hidden />
+            Overdue
+          </h3>
+          <ul className="space-y-1.5">
+            {overdue.map((item) => (
+              <li key={item.kind + item.id}>
+                <button type="button" onClick={() => onSelect(item.kind === "task" ? "tasks" : "milestones")} className="w-full rounded-lg bg-white/70 px-2.5 py-1.5 text-left text-xs hover:bg-white">
+                  <span className="block font-semibold text-ink">{item.title}</span>
+                  <span className="text-[#8a2b26]">{item.owner} - due {relTimeShort(item.dueAt, now)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <AskBox workspace />
 
     </div>
+  );
+}
+
+type Overdue = { kind: "task" | "milestone"; id: string; title: string; owner: string; dueAt: string };
+
+/** Open tasks and pending milestones whose due time has passed, oldest first. */
+function overdueItems(room: ReturnType<typeof useRoom>["room"], now: number): Overdue[] {
+  const items: Overdue[] = [];
+  for (const m of room.milestones) {
+    if (m.status === "done" || !m.dueAt || Date.parse(m.dueAt) >= now) continue;
+    items.push({ kind: "milestone", id: m.key, title: m.label, owner: ROLE_LABEL[m.ownerRole], dueAt: m.dueAt });
+  }
+  for (const t of room.tasks) {
+    if (t.status !== "open" || !t.dueAt || Date.parse(t.dueAt) >= now) continue;
+    items.push({ kind: "task", id: t.id, title: t.title, owner: t.assigneeName ?? ROLE_LABEL[t.assigneeRole], dueAt: t.dueAt });
+  }
+  return items.sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+}
+
+function relTimeShort(iso: string, now: number) {
+  const hours = Math.round((now - Date.parse(iso)) / 3_600_000);
+  if (hours < 1) return "just now";
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
+function StatButton({ label, value, alert = false, onClick }: { label: string; value: string; alert?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx(
+        "min-h-16 rounded-2xl border px-3 py-2 text-left motion-safe:transition-colors",
+        alert ? "border-[#f2c9c2] bg-[#fdf3f1] hover:bg-[#fbe6e2]" : "border-[#e9dfcc] bg-white hover:bg-[#faf8f3]",
+      )}
+    >
+      <span className={cx("block text-lg font-bold tabular-nums", alert ? "text-[#9a2f2b]" : "text-[#102f3d]")}>{value}</span>
+      <span className="block text-[11px] font-medium text-muted">{label}</span>
+    </button>
   );
 }

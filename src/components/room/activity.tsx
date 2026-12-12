@@ -6,12 +6,12 @@ import { useRoom } from "./room-context";
 import { Time, relTime } from "./time";
 
 /** 07 / Activity: the audit trail, newest first. Summaries are written on the server, so no restricted values leak. */
-export function Activity() {
+export function Activity({ workspace = false }: { workspace?: boolean } = {}) {
   const { room, now } = useRoom();
   return (
     <div>
-      <SectionLabel index="07">Activity</SectionLabel>
-      <div className="mt-4">
+      {workspace ? null : <SectionLabel index="07">Activity</SectionLabel>}
+      <div className={workspace ? undefined : "mt-4"}>
         {room.audit.length === 0 ? (
           <EmptyState title="Nothing has happened yet" />
         ) : (

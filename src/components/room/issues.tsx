@@ -54,7 +54,7 @@ function IssueRow({ issue: i }: { issue: RoomIssue }) {
   const base = `/api/shipments/${room.shipment.id}/issues/${i.id}`;
 
   return (
-    <li className={`min-w-0 rounded-2xl border bg-paper p-4 ${isOpen && i.severity === "high" ? "border-brand/60" : "border-rose"} ${isOpen ? "" : "opacity-70"}`}>
+    <li className={`min-w-0 rounded-2xl border bg-paper p-4 ${isOpen && i.severity === "high" ? "border-danger/60" : "border-rose"} ${isOpen ? "" : "opacity-70"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone={SEVERITY_TONE[i.severity]}>{SEVERITY_LABEL[i.severity]}</Pill>
         {i.fromAgent ? (
@@ -71,7 +71,7 @@ function IssueRow({ issue: i }: { issue: RoomIssue }) {
       {i.detail ? <p className="mt-1 break-words text-sm text-ink-2">{i.detail}</p> : null}
 
       {i.proposal ? (
-        <div className="mt-3 rounded-xl border border-brand/40 bg-brand/5 p-3 text-sm">
+        <div className="mt-3 rounded-xl border border-danger/40 bg-danger/5 p-3 text-sm">
           <p className="break-words text-ink">
             <span className="font-semibold">Agent proposes:</span> <span className="font-mono">{i.proposal.field}</span> {i.proposal.from}
             {" -> "}

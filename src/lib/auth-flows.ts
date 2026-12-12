@@ -131,6 +131,161 @@ async function supabaseLogin(email: string, password: string, ip: string): Promi
 }
 
 /* ------------------------------------------------------------------ */
+/* Sign up                                                             */
+/* ------------------------------------------------------------------ */
+
+export const SIGNUP_ROLES = ["exporter", "forwarder", "cha", "transporter"] as const;
+export type SignupRole = (typeof SIGNUP_ROLES)[number];
+export const ACCOUNT_EXISTS_ERROR = "An account with this email already exists. Sign in, or use Forgot password to set a new one.";
+
+const cleanText = (v: unknown, max: number) =>
+  typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max + 1) : "";
+
+/**
+ * Self-service sign-up. Creates a user and a password credential, then the
+ * route starts a normal session. Rules:
+ * - throttled per IP (5 an hour) and per email (3 an hour)
+ * - the password policy used for resets (length, no common words, no name/email)
+ * - an email that already has a user row is never taken over, even when it has
+ *   no password yet (invited partners use their link or Forgot password, which
+ *   proves they own the inbox)
+ * - admin can never be chosen
+ */
+export async function signUp(input: {
+  name: unknown;
+  email: unknown;
+  org: unknown;
+  role: unknown;
+  password: unknown;
+  ip: string;
+}): Promise<FlowResult<User>> {
+  const [byIp] = await Promise.all([rateLimit(`signup:ip:${input.ip}`, 5, 60 * 60)]);
+  if (!byIp.ok) return tooMany(byIp.retryAfterSec);
+
+  const email = normalizeEmail(input.email);
+  const name = cleanText(input.name, 80);
+  const org = cleanText(input.org, 120);
+  const role = SIGNUP_ROLES.find((r) => r === input.role);
+  const password = typeof input.password === "string" ? input.password : "";
+  if (!email) return { ok: false, status: 400, error: "Enter a valid email address." };
+  if (name.length < 2 || name.length > 80) return { ok: false, status: 400, error: "Enter your full name (2 to 80 characters)." };
+  if (org.length < 2 || org.length > 120) return { ok: false, status: 400, error: "Enter your company name (2 to 120 characters)." };
+  if (!role) return { ok: false, status: 400, error: "Choose what you work as." };
+  const problems = validatePassword(password, { email, name });
+  if (problems.length > 0) return { ok: false, status: 400, error: problems.join(" ") };
+
+  const byEmail = await rateLimit(`signup:email:${email}`, 3, 60 * 60);
+  if (!byEmail.ok) return tooMany(byEmail.retryAfterSec);
+
+  const c = await cols();
+  if (await c.users.findOne({ email }, { projection: { _id: 1 } })) {
+    await audit(null, authActor, "auth.signup.failure", { email, ip: input.ip, reason: "exists" });
+    return { ok: false, status: 409, error: ACCOUNT_EXISTS_ERROR };
+  }
+
+  if (modes.supabaseAuth) {
+    // Sign-in checks Supabase in this mode, so the account must exist there too.
+    const { error } = await anonSupabase().auth.signUp({ email, password });
+    if (error) {
+      await audit(null, authActor, "auth.signup.failure", { email, ip: input.ip, reason: "supabase_rejected" });
+      return { ok: false, status: 400, error: "Could not create the account. Try a different password or sign in." };
+    }
+  }
+
+  const user: User = { _id: newId(), name, email, org, role, createdAt: new Date() };
+  try {
+    await c.users.insertOne(user);
+  } catch (err) {
+    // Unique email index: a parallel sign-up won the race.
+    if ((err as { code?: number }).code === 11000) return { ok: false, status: 409, error: ACCOUNT_EXISTS_ERROR };
+    throw err;
+  }
+  await setPassword(user._id, password);
+  await audit(null, asActor(user), "auth.signup.success", { ip: input.ip, role });
+  return { ok: true, value: user };
+}
+
+/* ------------------------------------------------------------------ */
+/* Continue with Google                                                */
+/* ------------------------------------------------------------------ */
+
+export const GOOGLE_ADMIN_ERROR = "Admin accounts sign in with their password.";
+export const GOOGLE_LINKED_ELSEWHERE_ERROR = "This email is already linked to a different Google account. Sign in with your password.";
+
+/**
+ * Matches verified Google claims to a ShipIt account:
+ * - by Google subject first, then by verified email, which links the account
+ *   (the same inbox proof Forgot password relies on)
+ * - admin accounts never sign in with Google
+ * - an email already linked to another Google subject is refused
+ * Returns the user to sign in, or null when this is a new person.
+ */
+export async function signInWithGoogle(claims: { sub: string; email: string }, ip: string): Promise<FlowResult<User | null>> {
+  const byIp = await rateLimit(`google:ip:${ip}`, 20, 15 * 60);
+  if (!byIp.ok) return tooMany(byIp.retryAfterSec);
+  const email = normalizeEmail(claims.email);
+  if (!email) return { ok: false, status: 400, error: "Google did not share a usable email address." };
+
+  const { users } = await cols();
+  let user = await users.findOne({ googleSub: claims.sub });
+  if (!user) {
+    const byEmail = await users.findOne({ email });
+    if (byEmail?.googleSub && byEmail.googleSub !== claims.sub) {
+      await audit(null, asActor(byEmail), "auth.google.failure", { ip, reason: "other_subject" });
+      return { ok: false, status: 409, error: GOOGLE_LINKED_ELSEWHERE_ERROR };
+    }
+    if (byEmail) {
+      if (byEmail.role === "admin") {
+        await audit(null, asActor(byEmail), "auth.google.failure", { ip, reason: "admin" });
+        return { ok: false, status: 403, error: GOOGLE_ADMIN_ERROR };
+      }
+      await users.updateOne({ _id: byEmail._id, googleSub: { $exists: false } }, { $set: { googleSub: claims.sub } });
+      await audit(null, asActor(byEmail), "auth.google.linked", { ip });
+      user = { ...byEmail, googleSub: claims.sub };
+    }
+  }
+  if (!user) return { ok: true, value: null };
+  if (user.role === "admin") {
+    await audit(null, asActor(user), "auth.google.failure", { ip, reason: "admin" });
+    return { ok: false, status: 403, error: GOOGLE_ADMIN_ERROR };
+  }
+  await audit(null, asActor(user), "auth.login.success", { ip, method: "google" });
+  return { ok: true, value: user };
+}
+
+/** Creates the account for a new Google user once they add their company and role. No password is set; Forgot password can add one later. */
+export async function completeGoogleSignup(input: {
+  pending: { sub: string; email: string; name: string };
+  name: unknown;
+  org: unknown;
+  role: unknown;
+  ip: string;
+}): Promise<FlowResult<User>> {
+  const byIp = await rateLimit(`signup:ip:${input.ip}`, 5, 60 * 60);
+  if (!byIp.ok) return tooMany(byIp.retryAfterSec);
+  const email = normalizeEmail(input.pending.email);
+  const name = cleanText(input.name, 80);
+  const org = cleanText(input.org, 120);
+  const role = SIGNUP_ROLES.find((r) => r === input.role);
+  if (!email) return { ok: false, status: 400, error: "Google did not share a usable email address." };
+  if (name.length < 2 || name.length > 80) return { ok: false, status: 400, error: "Enter your full name (2 to 80 characters)." };
+  if (org.length < 2 || org.length > 120) return { ok: false, status: 400, error: "Enter your company name (2 to 120 characters)." };
+  if (!role) return { ok: false, status: 400, error: "Choose what you work as." };
+
+  const { users } = await cols();
+  const user: User = { _id: newId(), name, email, org, role, googleSub: input.pending.sub, createdAt: new Date() };
+  try {
+    await users.insertOne(user);
+  } catch (err) {
+    // Unique email or googleSub: the account was made meanwhile; sign in instead.
+    if ((err as { code?: number }).code === 11000) return { ok: false, status: 409, error: "This account already exists. Continue with Google again to sign in." };
+    throw err;
+  }
+  await audit(null, asActor(user), "auth.signup.success", { ip: input.ip, role, method: "google" });
+  return { ok: true, value: user };
+}
+
+/* ------------------------------------------------------------------ */
 /* Forgot password                                                     */
 /* ------------------------------------------------------------------ */
 

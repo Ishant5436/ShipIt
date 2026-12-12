@@ -10,7 +10,7 @@ export function ConversationLinkStatus() {
   return (
     <span
       aria-hidden
-      className="shipit-chat-route-pending pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-[#164a40] text-white"
+      className="shipit-chat-route-pending pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-[#287f8e] text-white"
     >
       <LoaderCircle className="size-4 motion-safe:animate-spin" />
     </span>

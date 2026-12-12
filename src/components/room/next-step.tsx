@@ -32,48 +32,55 @@ export function NextStep({ onGo }: { onGo: (tab: TabId) => void }) {
   return (
     <section
       aria-labelledby="next-step-title"
-      className={cx("mb-5 rounded-2xl border p-4 sm:p-5", idle ? "border-rose bg-paper" : "border-brand/50 bg-paper")}
+      className={cx(
+        "mb-5 overflow-hidden rounded-[1.35rem] border border-[#102f3d1a] border-l-[5px] bg-white px-5 py-5 sm:px-7 sm:py-6",
+        idle ? "border-l-[#e4dccb]" : "border-l-[#287f8e]",
+      )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-brand">
+      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#287f8e]">
         Your next step <span className="text-muted">/ {ROLE_LABEL[room.role]}</span>
       </p>
-      <div className="mt-2 flex items-start gap-3">
-        {idle ? (
-          first.kind === "done" ? (
-            <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-ok" aria-hidden />
-          ) : (
-            <Hourglass className="mt-1 h-5 w-5 shrink-0 text-muted" aria-hidden />
-          )
-        ) : null}
-        <div className="min-w-0">
-          <h2 id="next-step-title" className="break-words font-display text-2xl leading-tight text-ink">
-            {first.title}
-          </h2>
-          <p className="mt-1 break-words text-sm text-ink-2">{first.detail}</p>
+      <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <div className="flex min-w-0 items-start gap-3">
+          {idle ? (
+            first.kind === "done" ? (
+              <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-ok" aria-hidden />
+            ) : (
+              <Hourglass className="mt-1 h-5 w-5 shrink-0 text-muted" aria-hidden />
+            )
+          ) : null}
+          <div className="min-w-0">
+            <h2 id="next-step-title" className="break-words font-display text-[1.65rem] leading-tight text-ink">
+              {first.title}
+            </h2>
+            <p className="mt-1 break-words text-[15px] text-muted">{first.detail}</p>
+          </div>
         </div>
+        {!idle ? (
+          <Button type="button" className="h-12 w-full shrink-0 px-6 text-[15px] font-semibold text-[#e9dfcc]! sm:w-auto" onClick={() => onGo(first.section)}>
+            Go to {SECTION_LABEL[first.section]}
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </Button>
+        ) : null}
       </div>
-      {!idle ? (
-        <Button type="button" className="mt-4 h-12 w-full text-base sm:w-auto" onClick={() => onGo(first.section)}>
-          Go to {SECTION_LABEL[first.section]}
-          <ArrowRight className="h-4 w-4" aria-hidden />
-        </Button>
-      ) : null}
 
       {rest.length > 0 ? (
-        <ul className="mt-4 divide-y divide-rose/70 border-t border-rose/70">
+        <ul className="mt-4 divide-y divide-[#102f3d14] border-t border-[#102f3d14]">
           {rest.map((a) => (
             <li key={`${a.kind}-${a.ref ?? a.title}`}>
               <button
                 type="button"
                 onClick={() => onGo(a.section)}
-                className="flex min-h-12 w-full items-center gap-3 py-2 text-left text-sm hover:text-brand"
+                className="group flex min-h-14 w-full items-center gap-3.5 py-2.5 text-left text-sm"
               >
-                <span className={cx("h-2 w-2 shrink-0 rounded-full", a.urgent ? "bg-brand" : "bg-rose")} aria-hidden />
+                <span className={cx("h-2 w-2 shrink-0 rounded-full", a.urgent ? "bg-danger" : "bg-[#287f8e]/50")} aria-hidden />
                 <span className="min-w-0 flex-1 break-words">
-                  <span className="font-medium text-ink">{a.title}</span>
+                  <span className="font-semibold text-ink group-hover:text-[#1f6773]">{a.title}</span>
                   <span className="block text-xs text-muted">{a.detail}</span>
                 </span>
-                <ArrowRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border border-[#102f3d26] text-ink transition-colors group-hover:border-[#102f3d] group-hover:bg-[#102f3d] group-hover:text-[#e9dfcc]">
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </span>
               </button>
             </li>
           ))}
@@ -114,13 +121,13 @@ function SetPasswordPrompt({ email }: { email: string }) {
   return (
     <div className="mt-4 rounded-xl border border-rose bg-cream/70 p-3">
       <div className="flex items-start gap-2">
-        <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
+        <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-ok" aria-hidden />
         <p className="text-sm text-ink-2">
           Your invite link stops working after 72 hours. Set a password to keep access to this and future shipments.
         </p>
       </div>
       {state === "sent" || state === "error" ? (
-        <p role={state === "error" ? "alert" : "status"} className={cx("mt-2 text-sm", state === "error" ? "text-brand" : "text-ink")}>
+        <p role={state === "error" ? "alert" : "status"} className={cx("mt-2 text-sm", state === "error" ? "text-danger" : "text-ink")}>
           {message}
           {state === "sent" && process.env.NODE_ENV !== "production" ? " (Local demo: open /dev/outbox.)" : null}
         </p>

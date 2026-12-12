@@ -13,23 +13,24 @@ import { Inbox } from "./inbox";
 import { LiveRefresh } from "./live-refresh";
 import { ShipmentCard } from "./shipment-card";
 import { SignOutButton } from "./sign-out-button";
+import { brandFonts } from "@/components/brand-fonts";
 import "./dashboard.css";
 
 export const metadata: Metadata = { title: "Dashboard - ShipIt" };
 
 function Shell({ controls, children }: { controls?: ReactNode; children: ReactNode }) {
   return (
-    <div className="shipit-dashboard">
+    <div className={`shipit-dashboard ${brandFonts}`}>
       <header className="shipit-dashboard-bar sticky top-0 z-20 border-b">
         <div className="mx-auto flex min-h-16 w-full max-w-[100rem] items-center justify-between gap-2 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
             <Link href="/dashboard" aria-label="ShipIt dashboard" className="inline-flex min-h-11 shrink-0 items-center gap-2.5 sm:gap-3">
-              <span aria-hidden className="grid size-8 place-items-center rounded-full bg-[#121f2d] text-[#fffaf7] sm:size-10">
+              <span aria-hidden className="grid size-8 place-items-center rounded-full bg-[#102f3d] text-[#e9dfcc] sm:size-10">
                 <Ship className="size-4 sm:size-5" strokeWidth={1.8} />
               </span>
               <Logo className="tracking-[0.38em]!" />
             </Link>
-            <span className="hidden border-l border-[#dad3ce] pl-4 text-sm font-medium text-ink-2 md:inline">Dashboard</span>
+            <span className="hidden border-l border-[#e4dccb] pl-4 text-sm font-medium text-[#50676f] md:inline">Dashboard</span>
           </div>
           {controls ? (
             <div className="shipit-dashboard-bar-controls flex min-w-0 shrink-0 items-center gap-2">{controls}</div>
@@ -57,12 +58,12 @@ export default function DashboardPage() {
 
 function Stat({ label, value, icon: Icon, alert }: { label: string; value: number; icon: LucideIcon; alert?: boolean }) {
   return (
-    <div className="shipit-dashboard-stat flex min-w-0 flex-col justify-between gap-2 px-3 py-3 sm:px-4">
+    <div data-alert={alert && value > 0 ? "true" : undefined} className="shipit-dashboard-stat flex min-w-0 flex-col justify-between gap-2 px-3 py-3 sm:px-4">
       <dt className="flex items-start justify-between gap-1 text-xs font-semibold leading-tight sm:items-center sm:text-sm">
         {label}
-        <Icon aria-hidden className="hidden size-4 shrink-0 text-[#ffcab4] sm:block" strokeWidth={1.75} />
+        <Icon aria-hidden className="hidden size-4 shrink-0 text-[#e9dfcc]/80 sm:block" strokeWidth={1.75} />
       </dt>
-      <dd className={cx("font-display text-3xl leading-none tabular-nums sm:text-[2.65rem]", alert && value > 0 && "text-[#ffcab4]")}>
+      <dd className={cx("font-display text-3xl leading-none tabular-nums sm:text-[2.65rem]")}>
         {value}
       </dd>
     </div>
@@ -107,12 +108,12 @@ async function DashboardBody() {
       <section className="shipit-dashboard-hero px-4 py-5 sm:px-7 sm:py-7 lg:px-10 lg:py-9" aria-labelledby="dashboard-title">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
-            <p className="mb-3 flex items-center gap-2 text-xs font-semibold tracking-wide text-[#ffdbc9]">
-              <span className="h-px w-5 bg-[#ffcab4]" aria-hidden />
+            <p className="shipit-dashboard-eyebrow mb-3 flex items-center gap-2 text-[11px] font-medium text-[#9fd0d8]">
+              <span className="h-px w-5 bg-[#9fd0d8]" aria-hidden />
               Shipment overview
             </p>
             <h1 id="dashboard-title" className="break-words font-display text-[clamp(2.75rem,6.2vw,5.25rem)] leading-[0.98] tracking-[-0.035em]">
-              {greeting(now)}, <em className="text-[#ffcab4]">{firstName}.</em>
+              {greeting(now)}, <em className="text-[#e9dfcc]">{firstName}.</em>
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2 md:shrink-0">
@@ -135,7 +136,7 @@ async function DashboardBody() {
           <Stat label="Open issues" value={openIssues} icon={CircleAlert} alert />
         </dl>
         {rows.length > 0 ? (
-          <Link href="/dashboard#dashboard-shipments" replace className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#ffdbc9] underline-offset-4 hover:underline lg:hidden">
+          <Link href="/dashboard#dashboard-shipments" replace className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#e9dfcc] underline-offset-4 hover:underline lg:hidden">
             View shipments <ArrowDown aria-hidden className="size-4" />
           </Link>
         ) : null}
@@ -144,7 +145,7 @@ async function DashboardBody() {
       <div className="mt-7 grid min-w-0 items-start gap-8 sm:mt-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)] xl:gap-9">
         <Inbox items={inbox} />
         <section id="dashboard-shipments" className="min-w-0 scroll-mt-20" aria-labelledby="dashboard-shipments-title">
-          <h2 id="dashboard-shipments-title" className="mb-4 font-display text-[2rem] leading-none text-ink">All shipments</h2>
+          <h2 id="dashboard-shipments-title" className="mb-4 font-display text-[2rem] leading-none text-[#102f3d]">All <em className="text-[2.25rem] text-[#287f8e]">shipments</em></h2>
           {rows.length === 0 ? (
             <EmptyState title="No shipments yet">
               {canCreate

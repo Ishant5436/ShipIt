@@ -76,7 +76,7 @@ export default function AuthCallbackPage() {
       <Logo className="mb-8" />
       {state.status === "working" ? (
         <div role="status" className="flex items-center gap-3 text-ink-2">
-          <LoaderCircle aria-hidden className="h-5 w-5 animate-spin text-brand" />
+          <LoaderCircle aria-hidden className="h-5 w-5 animate-spin text-teal" />
           <p className="text-sm">Signing you in...</p>
         </div>
       ) : (

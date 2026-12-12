@@ -67,7 +67,7 @@ export function FieldsReview({ doc, version: v }: { doc: RoomDocument; version: 
 
   return (
     <form onSubmit={submit} className="mt-3 rounded-xl border border-rose bg-cream/60 p-3" noValidate>
-      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-2">
+      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-2">
         {needsReview ? "Confirm the fields on this document" : "Correct the fields"}
       </p>
       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">

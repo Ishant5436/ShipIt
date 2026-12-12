@@ -49,13 +49,13 @@ export function DemoPicker({ groups }: { groups: PickerGroup[] }) {
   return (
     <div className="space-y-8">
       {error ? (
-        <p role="alert" className="rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-sm text-brand">
+        <p role="alert" className="rounded-xl border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">
           {error}
         </p>
       ) : null}
       {groups.map((group) => (
         <section key={group.role} aria-label={group.label}>
-          <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-2">{group.label}</h3>
+          <h3 className="mb-3 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-2">{group.label}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             {group.users.map((u) => (
               <button
@@ -74,7 +74,7 @@ export function DemoPicker({ groups }: { groups: PickerGroup[] }) {
                   <span className="block truncate text-sm text-muted">{u.org}</span>
                 </span>
                 {pending === u.id ? (
-                  <LoaderCircle aria-label="Signing in" className="h-4 w-4 shrink-0 animate-spin text-brand" />
+                  <LoaderCircle aria-label="Signing in" className="h-4 w-4 shrink-0 animate-spin text-teal" />
                 ) : (
                   <Pill tone="brand" className="shrink-0">
                     {group.pill}

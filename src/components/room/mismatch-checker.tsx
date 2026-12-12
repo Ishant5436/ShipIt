@@ -125,7 +125,7 @@ function FieldRow({ check, currency }: { check: FieldCheck; currency: string }) 
                 )}
               >
                 <dt className="min-w-0 truncate text-muted" title={cell.source.version.fileName}>
-                  {DOC_LABEL[cell.source.type]} <span className="text-[10px]">v{cell.source.version.version}</span>
+                  {DOC_LABEL[cell.source.type]} <span className="text-[11px]">v{cell.source.version.version}</span>
                 </dt>
                 <dd className={cx("shrink-0 tabular-nums", odd ? "font-bold" : "font-semibold text-ink")}>{shown ?? <span className="font-normal text-muted">not on file</span>}</dd>
               </div>

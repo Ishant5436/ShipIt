@@ -110,7 +110,7 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
                         </div>
                       )}
                       <p className={cx("text-sm leading-[1.45] break-words whitespace-pre-wrap", !mine && "mt-1")}>{m.body}</p>
-                      <div className="shipit-chat-meta mt-1 text-right text-[10px] tabular-nums">
+                      <div className="shipit-chat-meta mt-1 text-right text-[11px] tabular-nums">
                         <Time iso={m.createdAt} />
                       </div>
                     </div>
@@ -152,7 +152,7 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
         </div>
 
         <aside aria-labelledby="guest-people" className="hidden min-h-0 overflow-y-auto border-l border-[#e9dfcc] bg-white p-5 lg:block">
-          <h2 id="guest-people" className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#50676f]">In this room</h2>
+          <h2 id="guest-people" className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#50676f]">In this room</h2>
           <ul className="mt-3 space-y-2.5">
             {data.people.map((p, i) => (
               <li key={i} className="flex min-w-0 items-center justify-between gap-2">
@@ -160,7 +160,7 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
                   <span className="block truncate text-sm font-semibold text-[#102f3d]">{p.name}</span>
                   {p.org ? <span className="block truncate text-xs text-[#50676f]">{p.org}</span> : null}
                 </span>
-                <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", p.role === "guest" ? "bg-[#f3ede1] text-[#1f6773]" : "bg-[#faf8f3] text-[#1f6773]")}>
+                <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", p.role === "guest" ? "bg-[#f3ede1] text-[#1f6773]" : "bg-[#faf8f3] text-[#1f6773]")}>
                   {roleLabel(p.role)}
                 </span>
               </li>

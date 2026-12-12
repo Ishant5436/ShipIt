@@ -31,7 +31,7 @@ export function FormMessage({ tone, children }: { tone: "error" | "info"; childr
       role={tone === "error" ? "alert" : "status"}
       className={
         tone === "error"
-          ? "rounded-xl border border-brand/40 bg-brand/5 px-3 py-2 text-sm text-brand"
+          ? "rounded-xl border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger"
           : "rounded-xl border border-ok/30 bg-ok/5 px-3 py-2 text-sm text-ink"
       }
     >

@@ -1,6 +1,6 @@
 /*
- * Shipment room in the ShipIt palette (Figma "Shipment room"): deep ocean,
- * warm sand, ocean teal, ivory and slate. The room's panels are built from
+ * Shipment room in the sign-in palette (Figma "Shipment room"): sand page,
+ * ivory cards with a soft ocean shadow, deep ocean and ocean teal. The room's panels are built from
  * the shared tokens, so re-tinting them here restyles every panel; red stays
  * only for real problems through --color-danger.
  */
@@ -9,10 +9,10 @@
   --color-brand-deep: #0a2230;
   --color-ink: #102f3d;
   --color-ink-2: #2b4652;
-  --color-muted: #50676f;
+  --color-muted: #5a6b73;
   --color-cream: #f3ede1;
-  --color-paper: #ffffff;
-  --color-rose: #e4dccb;
+  --color-paper: #faf8f3;
+  --color-rose: #d6cab3;
   --color-ok: #287f8e;
   --color-warn: #8a5a14;
   --color-danger: #9a2f2b;
@@ -21,7 +21,7 @@
   display: flex;
   min-height: 100dvh;
   flex-direction: column;
-  background: #faf8f3;
+  background: #e9dfcc;
   color: #102f3d;
   font-family: var(--landing-body), var(--font-sans);
 }
@@ -30,28 +30,30 @@
 
 .shipit-room .font-display {
   font-weight: 600;
-  letter-spacing: -0.025em;
 }
 
+.shipit-room :where(h1, h2).font-display,
+.shipit-room :where(h1, h2) .font-display { letter-spacing: -0.025em; }
+
 .shipit-room .shipit-accent {
-  font-family: var(--brand-serif), Georgia, serif;
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-family: inherit;
+  font-style: normal;
+  font-weight: inherit;
   color: #287f8e;
 }
 
 .shipit-room .shipit-section-label {
   font-family: var(--landing-mono), ui-monospace, monospace;
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.14em;
   color: #287f8e;
 }
 
 .shipit-room .shipit-section-rule { background: #102f3d1f; }
 
 .shipit-room .shipit-appbar {
-  border-color: #102f3d1a;
-  background: #faf8f3e6;
+  border-color: #102f3d1f;
+  background: #e9dfcce6;
 }
 
 .shipit-room :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -65,7 +67,10 @@
   isolation: isolate;
   overflow: hidden;
   border-radius: clamp(1.25rem, 3vw, 1.65rem);
-  background: #102f3d;
+  background:
+    linear-gradient(95deg, #102f3dfa 0%, #102f3de6 45%, #102f3db3 100%),
+    url("/media/cargo-ship-overhead.webp") right 40% / cover no-repeat,
+    #102f3d;
   color: #faf8f3;
 }
 

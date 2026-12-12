@@ -1,27 +1,33 @@
 @import "tailwindcss";
 
 /*
- * ShipIt tokens, sampled from the LogiTHON deck.
- * Use them as Tailwind classes: bg-cream, bg-paper, text-ink, text-brand,
- * border-rose, text-muted, font-display, and so on.
+ * ShipIt tokens: the landing and sign-in palette (src/app/landing.css,
+ * src/components/auth/hero-auth.css). Deep ocean ink and buttons, warm sand
+ * pages, ivory cards, ocean teal for "good" and links, red only for problems.
+ * Use them as Tailwind classes: bg-cream (sand page), bg-paper (ivory card),
+ * text-ink, bg-brand (ocean), border-rose (sand hairline), text-ok (teal).
  */
 @theme {
-  --color-brand: #a8141f;
-  --color-brand-deep: #8f171d;
-  --color-ink: #15202b;
-  --color-ink-2: #2c3542;
-  --color-muted: #494f56;
-  --color-cream: #f8f0ec;
-  --color-paper: #fffaf7;
-  --color-rose: #ead3ce;
-  --color-ok: #2f7d4f;
-  --color-warn: #b26b00;
-  /* Errors and overdue/critical states. Stays red when a page re-tints brand. */
+  --color-brand: #102f3d;
+  --color-brand-deep: #0a2230;
+  --color-ink: #102f3d;
+  --color-ink-2: #2b4652;
+  --color-muted: #5a6b73;
+  --color-cream: #e9dfcc;
+  --color-paper: #faf8f3;
+  --color-rose: #d6cab3;
+  --color-ok: #287f8e;
+  --color-warn: #8a5a14;
+  /* Errors and overdue/critical states. */
   --color-danger: #9a2f2b;
+  --color-sand: #e9dfcc;
+  --color-ivory: #faf8f3;
+  --color-teal: #287f8e;
+  --color-seafoam: #78b7b8;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-serif), ui-serif, Georgia, serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--landing-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--landing-heading), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--landing-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 html {
@@ -35,5 +41,70 @@ body {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--color-brand) 20%, transparent);
+  background: #287f8e33;
+}
+
+@layer components {
+/*
+ * Type system, the same on the home page, sign-in and inside the app:
+ * - IBM Plex Sans for everything: 400 for text, 500 for labels, 600 for titles.
+ * - IBM Plex Mono for codes, reference numbers and small uppercase eyebrows.
+ * - Accent words in a heading keep its font and weight and only turn teal,
+ *   so "Good evening, Test." reads as one line.
+ * Tight tracking only on big headings; small text keeps normal spacing.
+ */
+.font-display {
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+:where(h1, h2).font-display,
+:where(h1, h2):where(.font-display *) {
+  letter-spacing: -0.015em;
+}
+
+/* Bold UI text (titles, names, pills) uses the heading face. */
+:where(.font-semibold, .font-bold, .font-extrabold, strong, b, h3, h4) {
+  font-family: var(--landing-heading), ui-sans-serif, system-ui, sans-serif;
+}
+
+.shipit-accent {
+  font-family: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  color: var(--color-teal);
+}
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+}
+
+@layer components {
+/* Deep-ocean panel with faint chart lines, as on the sign-in hero. */
+.shipit-intro-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 1.6rem;
+  background: var(--color-brand);
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+  color: var(--color-ivory);
+}
+
+.shipit-intro-panel::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    repeating-radial-gradient(circle at 10% 120%, transparent 0 46px, #e9dfcc17 47px 48px),
+    linear-gradient(#e9dfcc0a 1px, transparent 1px),
+    linear-gradient(90deg, #e9dfcc0a 1px, transparent 1px);
+  background-size: auto, 56px 56px, 56px 56px;
+  content: "";
+  pointer-events: none;
+}
+
+.shipit-intro-panel .shipit-accent { color: var(--color-sand); }
 }

@@ -28,7 +28,7 @@ export type FirewallDecision =
 
 export const ALLOWED_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 export const MAX_API_BODY_BYTES = 1024 * 1024; // JSON APIs
-export const MAX_UPLOAD_BODY_BYTES = 11 * 1024 * 1024; // 10 MB file + multipart overhead
+export const MAX_UPLOAD_BODY_BYTES = 4_500_000; // 4 MB file + multipart overhead; Vercel's own cap
 
 /** Requests per minute per IP, by bucket. */
 export const RATE_LIMITS = { auth: 20, api: 240, page: 300 } as const;

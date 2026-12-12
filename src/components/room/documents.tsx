@@ -11,7 +11,7 @@ import { apiPost, uploadWithProgress } from "./api";
 import { ErrorLine, useAction, useRoom } from "./room-context";
 import { Time } from "./time";
 
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024; // the hosting platform caps request bodies at 4.5 MB
 const ALLOWED_MIME = new Set(["application/pdf", "image/png", "image/jpeg"]);
 
 const FIELD_LABEL: Record<ExtractedFieldKey, string> = {
@@ -106,7 +106,7 @@ function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
     e.preventDefault();
     if (!file || uploading) return;
     if (!ALLOWED_MIME.has(file.type)) return setError("Only PDF, PNG or JPEG files are accepted.");
-    if (file.size > MAX_BYTES) return setError("That file is larger than 10 MB.");
+    if (file.size > MAX_BYTES) return setError("That file is larger than 4 MB.");
     setError(null);
     setProgress(0);
     try {
@@ -135,7 +135,7 @@ function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
             ))}
           </Select>
         </Field>
-        <Field label="File" hint="PDF, PNG or JPEG, up to 10 MB. Uploading the same type again adds a new version.">
+        <Field label="File" hint="PDF, PNG or JPEG, up to 4 MB. Uploading the same type again adds a new version.">
           <Input
             ref={inputRef}
             type="file"

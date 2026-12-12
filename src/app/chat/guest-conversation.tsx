@@ -139,7 +139,7 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
                   }}
                   rows={1}
                   maxLength={4000}
-                  placeholder="Message the shipment team"
+                  placeholder="Message the team, or ask @gemini status"
                   className="min-h-11 flex-1 resize-none rounded-xl border border-[#e9dfcc] bg-white px-3 py-2.5 text-sm focus:border-[#287f8e] focus:outline-none focus:ring-2 focus:ring-[#287f8e]/20"
                 />
                 <button type="submit" disabled={sending || !text.trim()} aria-label="Send" className="shipit-chat-send grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-50">
@@ -168,7 +168,7 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
           </ul>
           <p className="mt-6 flex gap-2 rounded-xl bg-[#f3ede1] p-3 text-xs leading-relaxed text-[#1f6773]">
             <Eye aria-hidden className="mt-0.5 size-4 shrink-0" />
-            You joined with a share code, so you see the chat only. Documents, tasks, milestones and invoice values stay with the shipment partners.
+            You joined with a share code, so you see the chat only. Ask @gemini for status, documents, tasks, milestones or blockers. Invoice values and files stay with the shipment partners.
           </p>
         </aside>
       </div>

@@ -137,15 +137,17 @@ describe("Gemini shipment chat", () => {
     expect(deps.postMessage).not.toHaveBeenCalled();
   });
 
-  it("lets a chat-only guest post but never runs Gemini for them", async () => {
-    deps.requireChatAccess.mockResolvedValueOnce({
-      kind: "guest", user: { _id: "guest1", name: "Guest" }, session: {}, shipment: ctx.shipment,
-    });
-    const sent = await post("@gemini what is the invoice value?");
+  it("lets a chat-only guest ask Gemini from the shared, money-free view", async () => {
+    const guest = { kind: "guest", user: { _id: "guest1", name: "Guest" }, session: { sid: null }, shipment: ctx.shipment };
+    deps.requireChatAccess.mockResolvedValueOnce(guest);
+    deps.runToolLoop.mockResolvedValue({ text: "Two documents are still missing." });
+    const sent = await post("@gemini what is still missing?");
     expect(sent.status).toBe(201);
-    expect(deps.postMessage).toHaveBeenCalledTimes(1);
     expect(deps.postMessage.mock.calls[0][1]).toMatchObject({ type: "user", id: "guest1", role: "guest" });
-    expect(deps.getRoom).not.toHaveBeenCalled();
-    expect(deps.runToolLoop).not.toHaveBeenCalled();
+    expect(deps.getRoom).toHaveBeenCalledWith(expect.objectContaining({ user: guest.user, member: null, role: "transporter" }));
+    const prompt = deps.runToolLoop.mock.calls[0][0].user as string;
+    expect(prompt).not.toContain("78000");
+    expect(prompt).not.toContain("7160");
+    expect(deps.postMessage.mock.calls[1][2]).toBe("Two documents are still missing.");
   });
 });

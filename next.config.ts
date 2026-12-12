@@ -46,32 +46,10 @@ const securityHeaders = [
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
 ];
 
-/**
- * `next dev` blocks its page scripts and live reload for any hostname except
- * localhost (node_modules/next/dist/docs/01-app/03-api-reference/05-config/
- * 01-next-config-js/allowedDevOrigins.md). A second laptop or a phone opens the
- * app at this machine's network address (http://192.168.x.x:3000), so without
- * these entries the page renders but never becomes interactive: sign-in and
- * "Join with a code" do nothing. Private network ranges only; add others
- * (a tunnel, a custom hostname) through DEV_ALLOWED_ORIGINS, comma-separated.
- * This setting has no effect on production builds.
- */
-const privateNetworks = [
-  "192.168.*.*",
-  "10.*.*.*",
-  ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*.*`),
-  "*.local",
-];
-const extraDevOrigins = (process.env.DEV_ALLOWED_ORIGINS ?? "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
-
 const nextConfig: NextConfig = {
   // cacheComponents is off on purpose: almost every ShipIt page reads the
   // session cookie, which cacheComponents only allows inside <Suspense>.
   poweredByHeader: false,
-  allowedDevOrigins: [...privateNetworks, ...extraDevOrigins],
   experimental: {
     // src/proxy.ts (the firewall) buffers request bodies; uploads go up to 10 MB plus form overhead.
     proxyClientMaxBodySize: "11mb",

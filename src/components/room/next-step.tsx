@@ -33,11 +33,11 @@ export function NextStep({ onGo }: { onGo: (tab: TabId) => void }) {
     <section
       aria-labelledby="next-step-title"
       className={cx(
-        "mb-5 overflow-hidden rounded-[1.35rem] border border-[#102f3d1a] border-l-[5px] bg-paper px-5 py-5 shadow-[0_12px_32px_rgba(16,47,61,0.08)] sm:px-7 sm:py-6",
+        "mb-5 overflow-hidden rounded-[1.35rem] border border-[#102f3d1a] border-l-[5px] bg-white px-5 py-5 sm:px-7 sm:py-6",
         idle ? "border-l-[#e4dccb]" : "border-l-[#287f8e]",
       )}
     >
-      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#287f8e]">
+      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#287f8e]">
         Your next step <span className="text-muted">/ {ROLE_LABEL[room.role]}</span>
       </p>
       <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">

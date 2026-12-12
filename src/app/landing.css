@@ -29,8 +29,7 @@
     font-family: var(--landing-heading), Arial, sans-serif;
   }
   em {
-    font-family: inherit;
-    font-style: normal;
+    font-family: Georgia, serif;
     font-weight: 400;
   }
   .eyebrow {
@@ -85,9 +84,9 @@
   }
   .logo {
     font:
-      700 30px var(--landing-heading),
+      700 32px var(--landing-heading),
       sans-serif;
-    letter-spacing: -0.05em;
+    letter-spacing: -0.09em;
   }
   .logo span {
     color: #78b7b8;
@@ -212,9 +211,9 @@
   }
   .hero-copy h1 {
     font-size: clamp(42px, 6.4vw, 100px);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.02;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.055em;
   }
   .hero-copy h1 em {
     color: var(--sand);
@@ -300,7 +299,7 @@
   .atlas h2 {
     font-size: clamp(40px, 6vw, 85px);
     line-height: 1.04;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.05em;
     margin: 24px 0;
   }
   .atlas > p:not(.eyebrow) {

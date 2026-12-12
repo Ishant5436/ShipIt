@@ -7,21 +7,21 @@
   --chat-sand-soft: #f3ede1;
   --chat-ivory: #faf8f3;
   --chat-slate: #647d86;
-  --chat-muted: #5a6b73; /* sign-in muted: keeps small text above 4.5:1 on sand and ivory */
-  --chat-line: #d6cab3;
+  --chat-muted: #50676f; /* slate darkened to keep small text above 4.5:1 on ivory */
+  --chat-line: #e4dccb;
   --chat-white: #ffffff;
   --chat-ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* Re-tint the shared room components rendered inside the chat. */
   --color-brand: #102f3d;
   --color-brand-deep: #0a2230;
-  --color-paper: #faf8f3;
-  --color-rose: #d6cab3;
+  --color-paper: #ffffff;
+  --color-rose: #e4dccb;
   --color-cream: #f3ede1;
   --color-ink: #102f3d;
   --color-ink-2: #2b4652;
-  --color-muted: #5a6b73;
+  --color-muted: #50676f;
   --color-ok: #287f8e;
-  background: var(--chat-sand);
+  background: var(--chat-ivory);
   color: var(--chat-ink);
   --font-mono: var(--landing-mono), ui-monospace, monospace;
   font-family: var(--landing-body), var(--font-sans);
@@ -29,31 +29,29 @@
 
 .shipit-chat :where(h1, h2, h3, .font-display) {
   font-family: var(--landing-heading), var(--font-sans);
+  letter-spacing: -0.02em;
 }
 
-.shipit-chat :where(h1, h2) { letter-spacing: -0.02em; }
-
 .shipit-chat em, .shipit-chat .shipit-accent {
-  font-family: inherit;
-  font-style: normal;
+  font-family: var(--brand-serif), Georgia, serif;
+  font-style: italic;
   font-weight: 400;
   color: var(--chat-teal);
 }
 
-/* Sign-in look: sand frame around an ivory conversation. */
 .shipit-chat-topbar {
   border-bottom: 1px solid var(--chat-line);
-  background: var(--chat-sand);
+  background: var(--chat-ivory);
 }
 
 .shipit-chat-inbox {
   border-bottom: 1px solid var(--chat-line);
-  background: var(--chat-sand);
+  background: var(--chat-white);
 }
 
 .shipit-chat-banner {
   border-bottom: 1px solid var(--chat-line);
-  background: var(--chat-ivory);
+  background: var(--chat-white);
   color: var(--chat-ink);
 }
 
@@ -118,7 +116,7 @@
   padding: 0.15rem 0.45rem;
   background: var(--health-paper);
   color: var(--health-accent);
-  font-size: 0.6875rem;
+  font-size: 0.64rem;
   font-weight: 700;
 }
 
@@ -200,7 +198,7 @@
 
 .shipit-chat-composer {
   border-top: 1px solid var(--chat-line);
-  background: var(--chat-ivory);
+  background: var(--chat-white);
 }
 
 .shipit-chat-entry {
@@ -228,7 +226,7 @@
 
 .shipit-tools {
   border-bottom: 1px solid var(--chat-line);
-  background: var(--chat-sand);
+  background: var(--chat-ivory);
 }
 
 .shipit-tool-header,

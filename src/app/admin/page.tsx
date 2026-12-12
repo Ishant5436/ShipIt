@@ -114,7 +114,7 @@ export default async function AdminPage() {
                     <span className="ml-2 text-xs text-muted">{fmtDate(e.at)}</span>
                     <span className="block break-words text-xs text-ink-2">{String(e.detail.message ?? e.detail.where ?? "")}</span>
                     {e.shipmentId ? (
-                      <Link href={`/s/${e.shipmentId}`} className="text-xs text-teal hover:underline">
+                      <Link href={`/s/${e.shipmentId}`} className="text-xs text-brand hover:underline">
                         Open shipment
                       </Link>
                     ) : null}

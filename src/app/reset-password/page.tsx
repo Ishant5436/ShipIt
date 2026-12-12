@@ -14,7 +14,7 @@ export default function ResetPasswordPage() {
       accent="password."
       intro="Saving signs you out on every other device, including old magic-link sessions."
       footer={
-        <Link href="/forgot-password" className="font-medium text-teal hover:underline">
+        <Link href="/forgot-password" className="font-medium text-brand hover:underline">
           Need a new reset link?
         </Link>
       }

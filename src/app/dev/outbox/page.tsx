@@ -41,7 +41,7 @@ function LinkedText({ text }: { text: string }) {
     <>
       {parts.map((part, i) =>
         i % 2 === 1 ? (
-          <a key={i} href={part} className="break-all font-medium text-teal underline underline-offset-2">
+          <a key={i} href={part} className="break-all font-medium text-brand underline underline-offset-2">
             {part}
           </a>
         ) : (
@@ -80,7 +80,7 @@ async function OutboxBody() {
             <Card key={m._id}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 break-all text-sm text-ink-2">
-                  <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted">To </span>
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">To </span>
                   {m.to}
                 </p>
                 <div className="flex items-center gap-2">
@@ -93,7 +93,7 @@ async function OutboxBody() {
               <p className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-rose bg-white px-3 py-2 text-sm text-ink-2">
                 <LinkedText text={m.text} />
               </p>
-              {m.error ? <p className="mt-2 text-xs text-danger">Error: {m.error}</p> : null}
+              {m.error ? <p className="mt-2 text-xs text-brand">Error: {m.error}</p> : null}
             </Card>
           ))
         )}

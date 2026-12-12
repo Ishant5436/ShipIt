@@ -1,0 +1,111 @@
+import { MongoClient, type Db, type Collection, type Document } from "mongodb";
+import { env } from "./env";
+import type {
+  AuthToken,
+  Credential,
+  Notification,
+  RateLimit,
+  AuditEvent,
+  DocumentRec,
+  DocumentVersion,
+  Issue,
+  MagicLink,
+  Message,
+  Milestone,
+  OutboxEmail,
+  Quote,
+  Shipment,
+  ShipmentMember,
+  Task,
+  User,
+} from "./types";
+
+/**
+ * One MongoClient per process. In dev, Next hot-reloads modules, so the client
+ * is cached on globalThis to avoid opening a new pool on every edit.
+ */
+type Cache = { client: MongoClient | null; ready: Promise<Db> | null };
+const g = globalThis as unknown as { __shipitMongo?: Cache };
+const cache: Cache = g.__shipitMongo ?? { client: null, ready: null };
+g.__shipitMongo = cache;
+
+export function getDb(): Promise<Db> {
+  if (!cache.ready) {
+    cache.client = new MongoClient(env.mongoUri, { serverSelectionTimeoutMS: 5000 });
+    cache.ready = cache.client
+      .connect()
+      .then(async (c) => {
+        const db = c.db(env.mongoDb);
+        await ensureIndexes(db);
+        return db;
+      })
+      .catch((err: unknown) => {
+        cache.ready = null; // allow a retry on the next request
+        throw err;
+      });
+  }
+  return cache.ready;
+}
+
+export async function closeDb() {
+  if (cache.client) await cache.client.close();
+  cache.client = null;
+  cache.ready = null;
+}
+
+type Counter = { _id: string; seq: number };
+
+export async function cols() {
+  const db = await getDb();
+  const c = <T extends Document>(name: string) => db.collection<T>(name);
+  return {
+    users: c<User>("users"),
+    shipments: c<Shipment>("shipments"),
+    members: c<ShipmentMember>("shipment_members"),
+    magicLinks: c<MagicLink>("magic_links"),
+    documents: c<DocumentRec>("documents"),
+    versions: c<DocumentVersion>("document_versions"),
+    milestones: c<Milestone>("milestones"),
+    tasks: c<Task>("tasks"),
+    issues: c<Issue>("issues"),
+    messages: c<Message>("messages"),
+    audit: c<AuditEvent>("audit_events"),
+    quotes: c<Quote>("quotes"),
+    outbox: c<OutboxEmail>("outbox"),
+    counters: c<Counter>("counters"),
+    credentials: c<Credential>("credentials"),
+    authTokens: c<AuthToken>("auth_tokens"),
+    rateLimits: c<RateLimit>("rate_limits"),
+    notifications: c<Notification>("notifications"),
+  };
+}
+export type Cols = Awaited<ReturnType<typeof cols>>;
+
+async function ensureIndexes(db: Db) {
+  const idx = (name: string): Collection => db.collection(name);
+  await Promise.all([
+    idx("users").createIndex({ email: 1 }, { unique: true }),
+    idx("shipments").createIndex({ code: 1 }, { unique: true }),
+    idx("shipments").createIndex({ status: 1, "health.band": 1 }),
+    idx("shipment_members").createIndex({ shipmentId: 1, userId: 1 }, { unique: true }),
+    idx("shipment_members").createIndex({ userId: 1 }),
+    idx("magic_links").createIndex({ tokenHash: 1 }, { unique: true }),
+    idx("documents").createIndex({ shipmentId: 1, type: 1 }),
+    idx("document_versions").createIndex({ documentId: 1, version: -1 }),
+    idx("milestones").createIndex({ shipmentId: 1, order: 1 }, { unique: true }),
+    idx("tasks").createIndex({ shipmentId: 1, status: 1, dueAt: 1 }),
+    idx("issues").createIndex({ shipmentId: 1, status: 1 }),
+    idx("messages").createIndex({ shipmentId: 1, createdAt: 1 }),
+    idx("audit_events").createIndex({ shipmentId: 1, at: -1 }),
+    idx("outbox").createIndex({ createdAt: -1 }),
+    // Auth: tokens and rate-limit windows delete themselves when they expire.
+    idx("auth_tokens").createIndex({ tokenHash: 1 }, { unique: true }),
+    idx("auth_tokens").createIndex({ userId: 1, purpose: 1 }),
+    idx("auth_tokens").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    idx("rate_limits").createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }),
+    idx("notifications").createIndex({ userId: 1, createdAt: -1 }),
+    idx("notifications").createIndex({ userId: 1, readAt: 1 }),
+  ]);
+}
+
+export const newId = () => crypto.randomUUID();

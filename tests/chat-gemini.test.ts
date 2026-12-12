@@ -1,0 +1,101 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { answerGeminiMention, projectGeminiRoom } from "@/agents/chat-gemini";
+import { HttpError, type MemberContext } from "@/lib/access";
+import { parseGeminiMention } from "@/lib/gemini-chat";
+import { POST } from "@/app/api/shipments/[id]/messages/route";
+import type { RoomData } from "@/server/room";
+
+const deps = vi.hoisted(() => ({
+  getRoom: vi.fn(),
+  runToolLoop: vi.fn(),
+  reportAgentError: vi.fn(),
+  requireMember: vi.fn(),
+  postMessage: vi.fn(),
+}));
+
+vi.mock("@/server/room", async (original) => ({
+  ...await original<typeof import("@/server/room")>(),
+  getRoom: deps.getRoom,
+}));
+vi.mock("@/lib/access", async (original) => ({
+  ...await original<typeof import("@/lib/access")>(),
+  requireMember: deps.requireMember,
+}));
+vi.mock("@/agents/ai", () => deps);
+vi.mock("@/lib/env", () => ({ env: { geminiKey: "test-placeholder" }, modes: {} }));
+vi.mock("@/lib/ops", () => ({ postMessage: deps.postMessage }));
+
+const date = "2026-12-12T05:00:00.000Z";
+const ctx = {
+  shipment: { _id: "shipment1", invoiceValue: 78000, freightRate: 7160 },
+  role: "exporter",
+  user: { _id: "user1", name: "Exporter" },
+} as MemberContext;
+
+const room = {
+  shipment: { code: "SHP-42", invoiceValue: 78000, freightRate: 7160, status: "active", cutoff: date, etd: date,
+    health: { band: "amber", reasons: ["One task overdue"] } },
+  documents: [{ type: "commercial_invoice", name: "private-filename", currentVersion: 1,
+    versions: [{ version: 1, approval: { status: "approved" }, extracted: { invoice_value: 78000 } }] }],
+  milestones: [{ key: "customs_cleared", label: "Customs clearance", ownerRole: "cha", status: "pending", dueAt: date, note: "private-note" }],
+  tasks: [{ title: "File shipping bill", assigneeRole: "cha", status: "open", dueAt: date }],
+  issues: [{ kind: "document_mismatch", severity: "high", status: "open", detail: "private-issue" }],
+  members: [{ email: "private@example.com" }],
+  messages: [{ body: "private-history" }],
+} as unknown as RoomData;
+
+function post(body: string) {
+  return POST(new Request("http://localhost/api/shipments/shipment1/messages", {
+    method: "POST", body: JSON.stringify({ body }),
+  }), { params: Promise.resolve({ id: "shipment1" }) });
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  deps.getRoom.mockResolvedValue(room);
+  deps.requireMember.mockResolvedValue(ctx);
+  deps.postMessage.mockResolvedValue({ _id: "message1" });
+});
+
+describe("Gemini shipment chat", () => {
+  it("matches explicit mentions and leaves emails, other handles and regular text alone", () => {
+    expect(parseGeminiMention(" @Gemini,  show the milestones ")).toBe("show the milestones");
+    expect(parseGeminiMention("@gemini")).toBe("");
+    expect(parseGeminiMention("@gemini-team")).toBeNull();
+    expect(parseGeminiMention("a@gemini.com")).toBeNull();
+    expect(parseGeminiMention("Can @gemini help?")).toBeNull();
+  });
+
+  it("posts a named reply with the document checklist from the shared view", async () => {
+    const response = await post("@gemini documents");
+    expect(response.status).toBe(201);
+    expect(deps.getRoom).toHaveBeenCalledWith(expect.objectContaining({ role: "transporter" }));
+    expect(deps.postMessage).toHaveBeenCalledTimes(2);
+    const [, author, reply] = deps.postMessage.mock.calls[1];
+    expect(author).toMatchObject({ type: "agent", id: "agent:gemini", name: "Gemini" });
+    expect(reply).toContain("Commercial invoice");
+    expect(reply).toContain("Shipping bill");
+    expect(deps.runToolLoop).not.toHaveBeenCalled();
+  });
+
+  it("uses Gemini for natural questions and includes only the public context", async () => {
+    deps.runToolLoop.mockResolvedValue({ text: "File the shipping bill for customs clearance." });
+    expect(await answerGeminiMention(ctx, "What should we do with the freight rate 7160?")).toContain("shipping bill");
+    const input = deps.runToolLoop.mock.calls[0][0].user;
+    expect(input).toContain("File shipping bill");
+    expect(input).toContain("[restricted]");
+    expect(input).not.toMatch(/78000|7160|private/);
+    expect(JSON.stringify(projectGeminiRoom(room))).not.toMatch(/78000|7160|private/);
+  });
+
+  it("keeps the original message accepted if the reply cannot be saved and denies non-members", async () => {
+    deps.postMessage.mockResolvedValueOnce({ _id: "message1" }).mockRejectedValueOnce(new Error("reply unavailable"));
+    const sent = await post("@gemini");
+    expect(sent.status).toBe(201);
+    expect(await sent.json()).toEqual({ id: "message1", geminiReplied: false });
+    deps.postMessage.mockClear();
+    deps.requireMember.mockRejectedValueOnce(new HttpError(403, "You are not part of this shipment"));
+    expect((await post("@gemini status")).status).toBe(403);
+    expect(deps.postMessage).not.toHaveBeenCalled();
+  });
+});

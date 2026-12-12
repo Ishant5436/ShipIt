@@ -1,0 +1,371 @@
+.shipit-workflow {
+  --chart-good: #287f8e;
+  --chart-attention: #b96927;
+  border-top: 1px solid #102f3d30;
+  background: var(--ivory);
+  padding: clamp(52px, 7vw, 104px) 6vw;
+
+  .workflow-inner {
+    max-width: 1440px;
+    margin-inline: auto;
+  }
+
+  .workflow-header h2 {
+    font-size: clamp(40px, 5.6vw, 76px);
+    line-height: 1.05;
+    letter-spacing: -0.055em;
+  }
+
+  .workflow-header p {
+    max-width: 64ch;
+    margin-top: 12px;
+    color: #365763;
+  }
+
+  .workflow-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0;
+    margin: 32px 0;
+    list-style: none;
+    border: 1px solid #102f3d30;
+  }
+
+  .workflow-steps li {
+    padding: clamp(18px, 2.5vw, 34px);
+  }
+
+  .workflow-steps li + li {
+    border-left: 1px solid #102f3d30;
+  }
+
+  .workflow-steps svg {
+    color: var(--teal);
+    margin-bottom: 13px;
+  }
+
+  .workflow-steps h3,
+  .workflow-chart h3 {
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+
+  .workflow-steps p,
+  .workflow-chart figcaption p {
+    margin-top: 6px;
+    color: #365763;
+    font-size: 0.92rem;
+  }
+
+  .workflow-network {
+    display: grid;
+    grid-template-columns: minmax(180px, 0.65fr) minmax(0, 2fr);
+    align-items: center;
+    padding: clamp(18px, 3vw, 44px);
+    border-radius: 16px;
+    background-color: #0c2835;
+    background-image:
+      linear-gradient(#79acb012 1px, transparent 1px),
+      linear-gradient(90deg, #79acb012 1px, transparent 1px);
+    background-size: 28px 28px;
+    color: var(--ivory);
+  }
+
+  .workflow-network-copy h3 {
+    font-size: clamp(28px, 3.2vw, 44px);
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+  }
+
+  .workflow-network-copy p {
+    margin-top: 12px;
+    color: #bbd2d5;
+    max-width: 26ch;
+  }
+
+  .workflow-motion-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 20px;
+    padding: 8px 12px;
+    min-height: 44px;
+    border: 1px solid #8ab8bd88;
+    border-radius: 6px;
+    color: var(--ivory);
+    font-size: 0.85rem;
+  }
+
+  .workflow-motion-button:hover {
+    background: #ffffff16;
+  }
+
+  .workflow-map {
+    width: 100%;
+    height: auto;
+  }
+
+  .workflow-map-land {
+    fill: #73afb60c;
+    stroke: #73afb642;
+    stroke-width: 1;
+  }
+
+  .workflow-map-route {
+    fill: none;
+    stroke: #84c4c8a8;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 6;
+  }
+
+  .workflow-map-marker {
+    fill: #fff3d7;
+    filter: drop-shadow(0 0 5px #a6e4d7);
+  }
+
+  .workflow-map-hub {
+    fill: none;
+    stroke: #e9dfcc80;
+  }
+
+  .workflow-map-port {
+    fill: var(--sand);
+  }
+
+  .workflow-map text {
+    fill: #dfebeb;
+    font:
+      500 15px var(--landing-mono),
+      monospace;
+    paint-order: stroke;
+    stroke: #0c2835;
+    stroke-width: 3px;
+  }
+
+  .workflow-network figcaption {
+    grid-column: 1 / -1;
+    color: #aec9cc;
+    font-size: 0.78rem;
+  }
+
+  .shipment-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    gap: clamp(24px, 4vw, 56px);
+    align-items: center;
+    margin-top: clamp(34px, 5vw, 66px);
+    padding: clamp(18px, 3.4vw, 52px);
+    border: 1px solid #102f3d26;
+    border-radius: 16px;
+    background: #f8f6ef;
+  }
+
+  .shipment-overview-copy .eyebrow {
+    color: #486773;
+  }
+
+  .shipment-overview-copy h3 {
+    margin-top: clamp(20px, 4vw, 54px);
+    font-size: clamp(32px, 4.6vw, 70px);
+    line-height: 1.08;
+    letter-spacing: -0.055em;
+    font-weight: 600;
+  }
+
+  .shipment-overview-copy h3 em {
+    display: block;
+    color: #247886;
+    font-family: inherit;
+    font-weight: inherit;
+  }
+
+  .shipment-overview-summary {
+    max-width: 35ch;
+    min-height: 4.5em;
+    margin-top: 22px;
+    color: #486773;
+    font-size: clamp(1rem, 1.65vw, 1.45rem);
+    line-height: 1.5;
+  }
+
+  .shipment-overview-switch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  .shipment-overview-switch button {
+    flex: 1 0 auto;
+    max-width: 15rem;
+    padding: 10px 16px;
+    min-height: 46px;
+    border: 1px solid #486773;
+    border-radius: 7px;
+    font-weight: 600;
+  }
+
+  .shipment-overview-switch button[aria-pressed="true"] {
+    background: var(--ocean);
+    color: var(--ivory);
+    border-color: var(--ocean);
+  }
+
+  .shipment-overview-switch button[aria-pressed="false"]:hover {
+    background: var(--sand);
+  }
+
+  .shipment-overview-diagram {
+    border-radius: 12px;
+    background: var(--sand);
+  }
+
+  .shipment-overview-diagram svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .shipment-overview-diagram text {
+    text-anchor: middle;
+    dominant-baseline: central;
+    fill: var(--ocean);
+    font-size: 22px;
+    font-weight: 600;
+  }
+
+  .shipment-overview-orbit,
+  .shipment-overview-ring,
+  .shipment-overview-spokes,
+  .shipment-overview-separate {
+    fill: none;
+    stroke-width: 2.5;
+  }
+
+  .shipment-overview-orbit,
+  .shipment-overview-separate {
+    stroke: #6f8e98;
+    stroke-dasharray: 6 10;
+  }
+
+  .shipment-overview-orbit {
+    opacity: 0.42;
+  }
+
+  .shipment-overview-spokes {
+    stroke: var(--teal);
+    stroke-dasharray: 8 8;
+  }
+
+  .shipment-overview-ring {
+    stroke: #287f8e66;
+  }
+
+  .shipment-overview-hub {
+    fill: var(--ocean);
+  }
+
+  .shipment-overview-diagram .shipment-overview-brand {
+    fill: var(--ivory);
+    font-size: 37px;
+    font-weight: 750;
+  }
+
+  .shipment-overview-diagram .shipment-overview-fragmented {
+    fill: #486773;
+  }
+
+  .shipment-overview-node rect {
+    fill: var(--ivory);
+    stroke: #6f8e98;
+    stroke-width: 1.4;
+  }
+
+  .workflow-chart {
+    margin-top: 20px;
+    padding: clamp(16px, 2vw, 28px);
+    border: 1px solid #102f3d30;
+    border-radius: 12px;
+    background: #fffdfa;
+  }
+
+  .workflow-risk-legend {
+    display: grid;
+    gap: 13px;
+    margin-top: 20px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .workflow-risk-meter span {
+    display: block;
+    height: 100%;
+    background: var(--chart-good);
+  }
+
+  .workflow-risk-meter {
+    overflow: hidden;
+    border-radius: 999px;
+    margin-top: 21px;
+    height: 16px;
+    background: var(--chart-attention);
+  }
+
+  .workflow-risk-legend li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 0.92rem;
+  }
+
+  .workflow-risk-legend strong {
+    margin-left: auto;
+  }
+
+  .workflow-risk-dot {
+    flex: 0 0 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--chart-good);
+  }
+
+  [data-status="attention"] {
+    background: var(--chart-attention);
+  }
+
+  @media (max-width: 720px) {
+    .workflow-steps,
+    .workflow-network,
+    .shipment-overview {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .workflow-steps li + li {
+      border-left: 0;
+      border-top: 1px solid #102f3d30;
+    }
+
+    .workflow-map {
+      margin-block: 16px 8px;
+    }
+
+    .shipment-overview-summary {
+      min-height: 0;
+    }
+
+    .shipment-overview-diagram text {
+      font-size: 28px;
+    }
+
+    .workflow-map text {
+      font-size: 22px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .workflow-map-marker,
+    .workflow-motion-button {
+      display: none;
+    }
+  }
+}

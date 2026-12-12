@@ -1,0 +1,402 @@
+@keyframes shipit-sailing {
+  0% {
+    translate: 7% -50%;
+    opacity: 0;
+  }
+  10%,
+  89% {
+    opacity: 1;
+  }
+  100% {
+    translate: -19% -50%;
+    opacity: 0;
+  }
+}
+
+.starter-home {
+  --ocean: #102f3d;
+  --sand: #e9dfcc;
+  --teal: #287f8e;
+  --ivory: #faf8f3;
+  color: var(--ocean);
+  background: var(--sand);
+  font-family: var(--landing-body), Arial, sans-serif;
+  font-synthesis: none;
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--landing-heading), Arial, sans-serif;
+  }
+  em {
+    font-family: Georgia, serif;
+    font-weight: 400;
+  }
+  .eyebrow {
+    font:
+      500 11px/1.5 var(--landing-mono),
+      monospace;
+    letter-spacing: 0.13em;
+  }
+  footer {
+    padding: 32px 6vw;
+    background: var(--ocean);
+    color: var(--sand);
+    display: flex;
+    gap: 20px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  section,
+  #workflow {
+    scroll-margin-top: 90px;
+  }
+  .hero-scroll {
+    scroll-margin-top: 0;
+  }
+  a:focus-visible,
+  button:focus-visible {
+    outline: 3px solid var(--teal);
+    outline-offset: 5px;
+  }
+  .nav {
+    position: fixed;
+    z-index: 20;
+    top: 0;
+    left: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 6vw;
+    color: var(--sand);
+    border-bottom: 1px solid #e9dfcc40;
+    transition:
+      background 0.3s,
+      color 0.3s;
+    background: #102f3d55;
+    backdrop-filter: blur(8px);
+  }
+  .nav.light {
+    background: var(--sand);
+    color: var(--ocean);
+    border-color: #102f3d30;
+  }
+  .logo {
+    font:
+      700 32px var(--landing-heading),
+      sans-serif;
+    letter-spacing: -0.09em;
+  }
+  .logo span {
+    color: #78b7b8;
+  }
+  .nav nav {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    font-size: 14px;
+  }
+  .nav-cta {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    background: var(--sand);
+    color: var(--ocean);
+    padding: 12px 18px;
+  }
+  .light .nav-cta {
+    background: var(--ocean);
+    color: var(--sand);
+  }
+  .menu {
+    display: none;
+    background: none;
+    border: 0;
+    color: inherit;
+  }
+  @media (max-width: 700px) {
+    .menu {
+      display: block;
+    }
+    .nav nav {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: var(--ocean);
+      color: var(--sand);
+      padding: 24px;
+      align-items: stretch;
+    }
+    .nav nav.open {
+      display: flex;
+      flex-direction: column;
+    }
+  }
+  .hero-scroll {
+    height: 165svh;
+    position: relative;
+    scroll-margin-top: 0;
+  }
+  .hero-stage {
+    height: 100svh;
+    min-height: 520px;
+    position: sticky;
+    top: 0;
+    overflow: hidden;
+    background: var(--ocean);
+    color: var(--ivory);
+    display: flex;
+    align-items: center;
+  }
+  .ocean-media,
+  .hero-shade,
+  .chart-overlay {
+    position: absolute;
+    inset: 0;
+  }
+  .ocean-media {
+    --maritime-photo: url("/media/cargo-ship-overhead.webp");
+    pointer-events: none;
+  }
+  .ocean-water {
+    position: absolute;
+    inset: 0;
+    /* Use the open water above the vessel to fill the stationary layer. */
+    background: var(--maritime-photo) center top /
+      max(100%, calc(max(100svh, 520px) * 4.2)) auto no-repeat;
+  }
+  .ocean-ship {
+    position: absolute;
+    width: 61%;
+    aspect-ratio: 1346 / 440;
+    right: -5%;
+    top: 64%;
+    translate: 0 -50%;
+    /* Frame the ship and wake within the 2356 × 1310 photograph. */
+    background: var(--maritime-photo) right 63.448% /
+      175.037% 297.727% no-repeat;
+    mask-image: radial-gradient(
+      ellipse 50% 46% at 50% 54%,
+      #000 91%,
+      transparent 100%
+    );
+    animation: shipit-sailing 26s linear -4s infinite;
+  }
+  .hero-shade {
+    pointer-events: none;
+    background:
+      linear-gradient(0deg, #071f2bb3, transparent 25%),
+      linear-gradient(90deg, #071f2be6, #071f2b9c 40%, transparent 75%);
+  }
+  .chart-overlay {
+    opacity: 0;
+    background: var(--sand);
+  }
+  .chart-overlay svg {
+    width: 100%;
+    height: 100%;
+  }
+  .hero-copy {
+    position: relative;
+    z-index: 2;
+    margin: 70px 6vw 0;
+    max-width: 850px;
+  }
+  .hero-copy .eyebrow {
+    color: var(--sand);
+    margin-bottom: 28px;
+  }
+  .hero-copy h1 {
+    font-size: clamp(42px, 6.4vw, 100px);
+    font-weight: 500;
+    line-height: 1.02;
+    letter-spacing: -0.055em;
+  }
+  .hero-copy h1 em {
+    color: var(--sand);
+    letter-spacing: -0.045em;
+  }
+  .intro {
+    margin: 26px 0 32px;
+    font-size: clamp(15px, 1.4vw, 20px);
+    line-height: 1.6;
+    color: #e9dfcc;
+  }
+  .primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 32px;
+    padding: 16px 22px;
+    background: var(--sand);
+    color: var(--ocean);
+    font-weight: 600;
+    transition: transform 0.2s;
+  }
+  .primary:hover {
+    transform: translateY(-3px);
+  }
+  .hero-meta {
+    position: absolute;
+    bottom: 0;
+    left: 6vw;
+    right: 6vw;
+    border-top: 1px solid #e9dfcc66;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 0;
+    font:
+      11px var(--landing-mono),
+      monospace;
+    color: var(--sand);
+  }
+  .hero-meta a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  @media (max-width: 700px) {
+    .hero-copy {
+      margin-top: 35px;
+    }
+    .hero-meta span:last-child {
+      display: none;
+    }
+    .hero-meta {
+      font-size: 9px;
+    }
+    .ocean-ship {
+      width: 108%;
+      right: -22%;
+      top: 75%;
+    }
+    .hero-shade {
+      background: linear-gradient(90deg, #071f2bcb, #071f2b66);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-scroll {
+      height: auto;
+    }
+    .hero-stage {
+      position: relative;
+    }
+    .ocean-ship {
+      animation: none;
+    }
+    .primary {
+      transition: none;
+    }
+  }
+
+  .atlas {
+    padding: 100px 6vw;
+    background: var(--sand);
+  }
+  .atlas h2 {
+    font-size: clamp(40px, 6vw, 85px);
+    line-height: 1.04;
+    letter-spacing: -0.05em;
+    margin: 24px 0;
+  }
+  .atlas > p:not(.eyebrow) {
+    color: #365763;
+  }
+  .atlas-map {
+    margin: 40px 0 20px;
+    border: 1px solid #102f3d40;
+    background-image:
+      linear-gradient(#102f3d0c 1px, transparent 1px),
+      linear-gradient(90deg, #102f3d0c 1px, transparent 1px);
+    background-size: 35px 35px;
+    padding: 20px;
+  }
+  .atlas-map svg {
+    width: 100%;
+    display: block;
+  }
+  .atlas-route-preview {
+    fill: none;
+    stroke: var(--teal);
+    stroke-width: 2;
+    stroke-dasharray: 7 8;
+  }
+  .atlas-route-selected {
+    fill: none;
+    stroke: var(--teal);
+    stroke-width: 4;
+    stroke-dasharray: 1 1;
+    transition: stroke-dashoffset 800ms ease-out;
+  }
+  .atlas-waypoint {
+    fill: var(--sand);
+    stroke: var(--ocean);
+    stroke-width: 2;
+  }
+  .atlas-waypoint[data-state="passed"] {
+    fill: var(--teal);
+    stroke: var(--teal);
+  }
+  .atlas-waypoint[data-state="current"] {
+    fill: var(--ocean);
+  }
+  .atlas-route-caption {
+    margin-top: 8px;
+    font-size: 0.875rem;
+    color: #365763;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .atlas-route-selected {
+      transition: none;
+    }
+  }
+  .role-buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .role-buttons button {
+    background: transparent;
+    border: 1px solid #102f3d66;
+    padding: 12px;
+    color: var(--ocean);
+  }
+  .role-buttons button[aria-pressed="true"] {
+    background: var(--ocean);
+    color: var(--sand);
+  }
+  .role-detail {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    border-top: 1px solid #102f3d55;
+    border-bottom: 1px solid #102f3d55;
+    padding: 28px 0;
+    margin-bottom: 20px;
+  }
+  .role-detail h3 {
+    font-size: 26px;
+    margin: 8px 0;
+  }
+  .atlas small {
+    color: #365763;
+  }
+  @media (max-width: 700px) {
+    .atlas {
+      padding: 65px 6vw;
+    }
+    .atlas-map {
+      padding: 12px;
+    }
+    .atlas-route-selected {
+      stroke-width: 6;
+    }
+    .role-buttons {
+      justify-content: flex-start;
+    }
+  }
+}

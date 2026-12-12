@@ -1,0 +1,44 @@
+import type { AgentName } from "@/lib/audit";
+import { cols } from "@/lib/db";
+import type { AgentTrigger } from "@/lib/ops";
+import { reportAgentError } from "./ai";
+import { runAuditor } from "./auditor";
+import { runCoordinator } from "./coordinator";
+import { runRisk } from "./risk";
+
+export { runAuditor } from "./auditor";
+export { runRisk } from "./risk";
+
+/**
+ * Agent entry point. ops.dispatch() calls this after each write (via after()),
+ * and /api/agents/tick calls it for every active shipment every 30 minutes.
+ *
+ * Order: Document Auditor (only for uploads), then Coordinator, then Risk last,
+ * so the health score sees the issues and tasks the first two have created.
+ * Each agent runs in its own guard: one failure is logged and audited as
+ * "agent.error" and does not stop the others.
+ *
+ * AG-09 guardrails, enforced by what these modules import from ops: agents never
+ * complete milestones, never delete anything and never change roles or members.
+ * Data changes can only be raised as an issue with a proposedChange, which the
+ * exporter approves through ops.decideProposedChange.
+ */
+async function guarded(shipmentId: string, agent: AgentName, where: string, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    await reportAgentError(shipmentId, agent, where, err);
+  }
+}
+
+export async function runAgents(shipmentId: string, trigger: AgentTrigger): Promise<void> {
+  const { shipments } = await cols();
+  const shipment = await shipments.findOne({ _id: shipmentId }, { projection: { status: 1 } });
+  if (!shipment || shipment.status === "closed") return;
+
+  // A new upload, or a person confirming a version's fields, sends the Auditor in.
+  const versionId = trigger.kind === "document.uploaded" || trigger.kind === "document.reviewed" ? trigger.ref : undefined;
+  if (versionId) await guarded(shipmentId, "auditor", "runAuditor", () => runAuditor(shipmentId, versionId));
+  await guarded(shipmentId, "coordinator", "runCoordinator", () => runCoordinator(shipmentId, trigger));
+  await guarded(shipmentId, "risk", "runRisk", () => runRisk(shipmentId));
+}

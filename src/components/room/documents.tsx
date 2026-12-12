@@ -1,0 +1,355 @@
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { Check, Download, FileText, Lock, LoaderCircle, TriangleExclamationPoint, Upload, X } from "lucide-react";
+import { Button, Card, CardTitle, EmptyState, Field, Input, Pill, SectionLabel, Select, cx, fmtMoney } from "@/components/ui";
+import { DOC_LABEL, EXTRACTED_FIELDS, type DocType, type ExtractedFieldKey } from "@/lib/types";
+import { FieldsReview } from "./fields-review";
+import { FilePreview } from "./document-preview";
+import type { RoomDocument, RoomVersion } from "@/server/room";
+import { apiPost, uploadWithProgress } from "./api";
+import { ErrorLine, useAction, useRoom } from "./room-context";
+import { Time } from "./time";
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const ALLOWED_MIME = new Set(["application/pdf", "image/png", "image/jpeg"]);
+
+const FIELD_LABEL: Record<ExtractedFieldKey, string> = {
+  consignee: "Consignee",
+  hs_code: "HS code",
+  gross_weight_kg: "Gross weight",
+  net_weight_kg: "Net weight",
+  package_count: "Packages",
+  incoterm: "Incoterm",
+  invoice_value: "Invoice value",
+};
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatField(key: ExtractedFieldKey, value: string | number, currency: string): string {
+  if (typeof value === "number") {
+    if (key === "invoice_value") return fmtMoney(value, currency);
+    if (key === "gross_weight_kg" || key === "net_weight_kg") return `${value.toLocaleString("en-US")} kg`;
+    return value.toLocaleString("en-US");
+  }
+  return value;
+}
+
+/** 02 / Documents: upload, mismatch alerts, and every version with its extracted fields. */
+export function Documents({ workspace = false }: { workspace?: boolean } = {}) {
+  const { room } = useRoom();
+  const mismatches = room.issues.filter((i) => i.kind === "document_mismatch" && i.status === "open");
+
+  return (
+    <div>
+      {workspace ? null : (
+        <>
+          <SectionLabel index="02">Documents</SectionLabel>
+          <UploadForm />
+        </>
+      )}
+
+      {mismatches.length > 0 ? (
+        <Card className={cx("border-brand/35!", !workspace && "mt-4")}>
+          <div className="mb-3 flex items-center gap-2">
+            <TriangleExclamationPoint className="h-4 w-4 shrink-0 text-brand" aria-hidden />
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-brand">
+              {mismatches.length === 1 ? "Document mismatch" : `${mismatches.length} document mismatches`}
+            </h3>
+          </div>
+          <ul className="space-y-3">
+            {mismatches.map((i) => (
+              <li key={i.id} className="min-w-0">
+                <p className="break-words font-medium text-ink">{i.title}</p>
+                <p className="mt-0.5 break-words text-sm text-ink-2">{i.detail}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      <div className={cx("space-y-3", (mismatches.length > 0 || !workspace) && "mt-4")}>
+        {room.documents.length === 0 ? (
+          <EmptyState title="No documents yet">Upload the commercial invoice or packing list to start.</EmptyState>
+        ) : (
+          room.documents.map((d) => <DocumentCard key={d.id} doc={d} workspace={workspace} />)
+        )}
+      </div>
+      {workspace ? (
+        <details className="mt-4 rounded-2xl border border-rose bg-paper px-4">
+          <summary className="flex min-h-12 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-2 hover:text-brand">
+            <Upload className="size-4" aria-hidden />
+            Upload a document
+          </summary>
+          <UploadForm workspace />
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
+  const { room, refresh } = useRoom();
+  // Each role only gets the document types it is responsible for (lib/flows DOC_UPLOADERS).
+  const [type, setType] = useState<DocType>(room.can.uploadTypes[0] ?? "other");
+  const [file, setFile] = useState<File | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const uploading = progress !== null;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!file || uploading) return;
+    if (!ALLOWED_MIME.has(file.type)) return setError("Only PDF, PNG or JPEG files are accepted.");
+    if (file.size > MAX_BYTES) return setError("That file is larger than 10 MB.");
+    setError(null);
+    setProgress(0);
+    try {
+      const form = new FormData();
+      form.set("type", type);
+      form.set("file", file);
+      await uploadWithProgress(`/api/shipments/${room.shipment.id}/documents`, form, setProgress);
+      setFile(null);
+      if (inputRef.current) inputRef.current.value = "";
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const form = (
+      <form onSubmit={(e) => void submit(e)} className={cx("grid grid-cols-1 gap-3 [&>*]:min-w-0", workspace ? "pb-4" : "sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]")}>
+        <Field label="Type">
+          <Select value={type} onChange={(e) => setType(e.target.value as DocType)} disabled={uploading}>
+            {room.can.uploadTypes.map((t) => (
+              <option key={t} value={t}>
+                {DOC_LABEL[t]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="File" hint="PDF, PNG or JPEG, up to 10 MB. Uploading the same type again adds a new version.">
+          <Input
+            ref={inputRef}
+            type="file"
+            accept="application/pdf,image/png,image/jpeg"
+            disabled={uploading}
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setError(null);
+            }}
+            className="file:mr-3 file:rounded-full file:border-0 file:bg-cream file:px-3 file:py-1 file:text-sm file:font-medium file:text-ink-2"
+          />
+        </Field>
+        <div className={workspace ? undefined : "sm:col-span-2"}>
+          {uploading ? (
+            <div className="mb-3" aria-live="polite">
+              <div className="mb-1 flex justify-between text-xs text-ink-2">
+                <span>{progress >= 100 ? "Processing..." : "Uploading..."}</span>
+                <span className="font-mono">{progress}%</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-rose/60">
+                <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          ) : null}
+          <Button type="submit" disabled={!file || uploading} className="w-full sm:w-auto">
+            {uploading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
+            {uploading ? "Uploading" : "Upload"}
+          </Button>
+          <ErrorLine message={error} />
+        </div>
+      </form>
+  );
+
+  return workspace ? form : (
+    <Card className="mt-4">
+      <CardTitle>Upload a document</CardTitle>
+      {form}
+    </Card>
+  );
+}
+
+function DocumentCard({ doc, workspace }: { doc: RoomDocument; workspace: boolean }) {
+  const [latest, ...earlier] = doc.versions;
+  return (
+    <Card className={workspace ? "p-3 sm:p-4" : undefined}>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <FileText className="h-4 w-4 shrink-0 text-brand" aria-hidden />
+        <h3 className="text-sm font-semibold text-ink">{DOC_LABEL[doc.type]}</h3>
+        <Pill tone="muted">{doc.versions.length === 1 ? "1 version" : `${doc.versions.length} versions`}</Pill>
+      </div>
+      {latest ? <VersionRow doc={doc} version={latest} isLatest workspace={workspace} /> : <p className="text-sm text-muted">No file uploaded.</p>}
+      {earlier.length > 0 ? (
+        <details className="mt-3">
+          <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-ink-2 hover:text-brand">
+            Earlier versions ({earlier.length})
+          </summary>
+          <div className="mt-2 space-y-3">
+            {earlier.map((v) => (
+              <VersionRow key={v.id} doc={doc} version={v} isLatest={false} workspace={workspace} />
+            ))}
+          </div>
+        </details>
+      ) : null}
+    </Card>
+  );
+}
+
+function ExtractionPill({ status }: { status: RoomVersion["extractionStatus"] }) {
+  if (status === "done") return <Pill tone="green">Fields read</Pill>;
+  if (status === "needs_review") return <Pill tone="amber">Needs review</Pill>;
+  if (status === "failed") return <Pill tone="red">Extraction failed</Pill>;
+  return <Pill tone="muted">Reading file</Pill>;
+}
+
+function ApprovalPill({ status }: { status: RoomVersion["approval"]["status"] }) {
+  if (status === "approved") return <Pill tone="green">Approved</Pill>;
+  if (status === "rejected") return <Pill tone="red">Rejected</Pill>;
+  return <Pill tone="muted">Awaiting approval</Pill>;
+}
+
+function VersionRow({ doc, version: v, isLatest, workspace }: { doc: RoomDocument; version: RoomVersion; isLatest: boolean; workspace: boolean }) {
+  const { room } = useRoom();
+  const action = useAction();
+  const [note, setNote] = useState("");
+  const canDecide = room.can.canApprove && isLatest && v.approval.status === "pending";
+  const canReadFile = doc.type !== "commercial_invoice" || room.can.canSeeInvoice;
+  const url = `/api/shipments/${room.shipment.id}/versions/${v.id}/download`;
+
+  const decide = (decision: "approved" | "rejected") =>
+    action.run(decision, () =>
+      apiPost(`/api/shipments/${room.shipment.id}/versions/${v.id}/decision`, { decision, note: note.trim() || undefined }),
+    );
+
+  return (
+    <div className="min-w-0 rounded-xl border border-rose bg-white/60 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Pill tone={isLatest ? "brand" : "muted"}>v{v.version}</Pill>
+        <ApprovalPill status={v.approval.status} />
+        <ExtractionPill status={v.extractionStatus} />
+      </div>
+      <p className="mt-2 break-all text-sm font-medium text-ink">{v.fileName}</p>
+      <p className="mt-0.5 break-words text-xs text-muted">
+        {formatSize(v.size)} - uploaded by {v.uploadedByName}, <Time iso={v.createdAt} />
+      </p>
+      {v.approval.status !== "pending" ? (
+        <p className="mt-0.5 break-words text-xs text-muted">
+          {v.approval.status === "approved" ? "Approved" : "Rejected"}
+          {v.approval.byName ? ` by ${v.approval.byName}` : ""}
+          {v.approval.at ? (
+            <>
+              {", "}
+              <Time iso={v.approval.at} />
+            </>
+          ) : null}
+          {v.approval.note ? ` - ${v.approval.note}` : ""}
+        </p>
+      ) : null}
+      {canReadFile ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          {workspace && ALLOWED_MIME.has(v.mimeType) ? <FilePreview url={url} fileName={v.fileName} mimeType={v.mimeType} /> : null}
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-brand hover:underline"
+          >
+            <Download className="size-4" aria-hidden />
+            Download
+          </a>
+        </div>
+      ) : (
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+          <Lock className="size-3.5" aria-hidden /> Invoice file restricted to authorized roles.
+        </p>
+      )}
+
+      <FieldsTable doc={doc} version={v} />
+      {isLatest ? <FieldsReview key={`${v.id}-${v.extractionStatus}`} doc={doc} version={v} /> : null}
+
+      {canDecide ? (
+        <div className="mt-3 border-t border-rose/60 pt-3">
+          <Input
+            aria-label="Decision note"
+            placeholder="Note (optional)"
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            className="mb-2"
+          />
+          <div className="flex gap-2">
+            <Button type="button" className="flex-1" disabled={action.busy} onClick={() => void decide("approved")}>
+              {action.pending === "approved" ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
+              Approve
+            </Button>
+            <Button type="button" variant="danger" className="flex-1" disabled={action.busy} onClick={() => void decide("rejected")}>
+              {action.pending === "rejected" ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
+              Reject
+            </Button>
+          </div>
+          <ErrorLine message={action.error} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FieldsTable({ doc, version: v }: { doc: RoomDocument; version: RoomVersion }) {
+  const { room } = useRoom();
+  const ex = v.extracted;
+  if (!ex) {
+    return (
+      <p className="mt-2 text-xs text-muted">
+        {v.extractionStatus === "failed" ? "The fields could not be read from this file." : "Extracted fields appear here once the Document Auditor has read the file."}
+      </p>
+    );
+  }
+  const rows = EXTRACTED_FIELDS.flatMap((key) => {
+    if (key === "invoice_value" && !room.can.canSeeInvoice) return doc.type === "commercial_invoice" ? [{ key, restricted: true, text: "" }] : [];
+    const value = ex[key];
+    if (value === null || value === undefined) return [];
+    return [{ key, restricted: false, text: formatField(key, value, room.shipment.currency) }];
+  });
+  if (rows.length === 0) return <p className="mt-2 text-xs text-muted">No fields were found in this file.</p>;
+  return (
+    <div className="mt-2 overflow-x-auto">
+      <table className="w-full min-w-[15rem] text-sm">
+        <tbody>
+          {rows.map((r) => {
+            const confidence = v.confidence?.[r.key];
+            return (
+              <tr key={r.key} className="border-t border-rose/60 first:border-t-0">
+                <th scope="row" className="whitespace-nowrap py-1.5 pr-3 text-left text-xs font-medium text-ink-2">
+                  {FIELD_LABEL[r.key]}
+                </th>
+                <td className="break-words py-1.5 font-mono text-ink">
+                  {r.restricted ? (
+                    <span className="inline-flex items-center gap-1 font-sans text-muted">
+                      <Lock className="h-3.5 w-3.5" aria-hidden />
+                      Restricted
+                    </span>
+                  ) : (
+                    r.text
+                  )}
+                  {typeof confidence === "number" ? (
+                    <span className={confidence < 0.7 ? "ml-2 font-sans text-xs text-warn" : "ml-2 font-sans text-xs text-muted"}>
+                      {Math.round(confidence * 100)}% sure
+                    </span>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

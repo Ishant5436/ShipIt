@@ -129,7 +129,14 @@ function unavailableReply(question: string, configured: boolean, view?: SharedRo
   return `${notice} Try @gemini status, documents, tasks, milestones, or blockers for a quick update.`;
 }
 
-export async function answerGeminiMention(ctx: MemberContext, question: string): Promise<string> {
+/**
+ * Anyone in the chat may ask: shipment members of every role, admins and
+ * chat-only guests. The reply goes to the whole room, so it is always built
+ * from the shared, money-free view below, never from the asker's own role.
+ */
+export type GeminiAsker = Pick<MemberContext, "user" | "session" | "shipment">;
+
+export async function answerGeminiMention(ctx: GeminiAsker, question: string): Promise<string> {
   const command = question.trim().toLowerCase();
   const configured = Boolean(env.geminiKey);
   if (!command || command === "help") return help(configured);
@@ -139,7 +146,7 @@ export async function answerGeminiMention(ctx: MemberContext, question: string):
   let view: SharedRoom | undefined;
   try {
     // A reply goes to the entire room. Use the role whose view hides both money fields.
-    view = projectGeminiRoom(await getRoom({ ...ctx, role: "transporter" }));
+    view = projectGeminiRoom(await getRoom({ ...ctx, member: null, role: "transporter" }));
     if (skill) return skillAnswer(skill.command, view);
     if (configured) {
       const sharedView = { ...view, openTasks: view.openTasks.slice(0, 15), openIssues: view.openIssues.slice(0, 30) };

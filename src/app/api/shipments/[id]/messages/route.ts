@@ -19,12 +19,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const body = await parseBody(req, Body);
     const role = access.kind === "member" ? access.ctx.role : "guest";
     const msg = await postMessage(id, { type: "user", id: access.user._id, name: access.user.name, role }, body.body);
-    // Guests cannot ask Gemini: its answers draw on shipment data guests may not see.
-    const question = access.kind === "member" ? parseGeminiMention(body.body) : null;
-    if (question !== null && access.kind === "member") {
-      const ctx = access.ctx;
+    // Every actor in the chat may ask Gemini, guests included. The reply is built from
+    // the shared money-free view that guests can already read in this room.
+    const question = parseGeminiMention(body.body);
+    if (question !== null) {
       try {
-        const answer = await answerGeminiMention(ctx, question);
+        const answer = await answerGeminiMention(access, question);
         await postMessage(id, GEMINI_AUTHOR, answer);
       } catch (err) {
         // The original message is already saved. Never make the client resend it.

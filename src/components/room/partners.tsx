@@ -139,8 +139,33 @@ function InviteForm({ workspace = false }: { workspace?: boolean } = {}) {
             </span>
           </div>
           {copied === "failed" ? <p className="mt-2 text-xs text-danger">Copy was blocked by the browser. Select the link and copy it by hand.</p> : null}
+          <LinkReach url={invite.url} />
         </div>
       ) : null}
     </Card>
   );
+}
+
+/** Says whether the partner's device can open the link (a localhost link only works on this computer). */
+function LinkReach({ url }: { url: string }) {
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return null;
+  }
+  const local = host === "localhost" || host.endsWith(".localhost") || host.startsWith("127.") || host === "[::1]";
+  const lan = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+  if (local) {
+    return (
+      <p className="mt-2 rounded-lg bg-[#fbe9e7] px-3 py-2 text-xs leading-relaxed text-danger">
+        This link only opens on this computer. Connect this computer to Wi-Fi or set APP_URL to an address your partner can reach, then invite again.
+      </p>
+    );
+  }
+  return lan ? (
+    <p className="mt-2 text-xs leading-relaxed text-muted">
+      Opens on any device on the same Wi-Fi as this computer. Your partner lands straight in this shipment, chat included; no password or room code needed.
+    </p>
+  ) : null;
 }

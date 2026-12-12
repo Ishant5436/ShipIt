@@ -9,7 +9,7 @@ import { Time } from "./time";
 
 /**
  * Document mismatch checker: gross weight, net weight, package count and invoice
- * value side by side across the invoice, packing list and bill of lading, with
+ * value side by side across the invoice, packing list, shipping bill and bill of lading, with
  * the file and version each value came from. The Document Auditor raises the
  * matching issues; this view shows the evidence.
  */
@@ -22,7 +22,7 @@ export function MismatchChecker() {
   if (sources.length < 2) {
     return (
       <EmptyState title="Not enough documents to compare">
-        Upload at least two of the commercial invoice, packing list and bill of lading to check them against each other.
+        Upload at least two of the commercial invoice, packing list, shipping bill and bill of lading to check them against each other.
       </EmptyState>
     );
   }

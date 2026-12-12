@@ -129,6 +129,29 @@ describe("next actions per actor", () => {
     });
   });
 
+  it("forwarder: an open invoice vs bill of lading mismatch holds the B/L, a packing list one does not", () => {
+    const docs: DocType[] = ["commercial_invoice", "packing_list", "shipping_bill", "bill_of_lading"];
+    expect(milestoneBlocker("forwarder", "bl_issued", milestones(6), docs, { hasOpenBlMismatch: true })).toMatch(/bill of lading mismatch/);
+    expect(milestoneBlocker("exporter", "bl_issued", milestones(6), docs, { hasOpenBlMismatch: true })).toMatch(/bill of lading mismatch/);
+    expect(milestoneBlocker("forwarder", "bl_issued", milestones(6), docs, { hasOpenMismatch: true })).toBeNull();
+    expect(milestoneBlocker("forwarder", "bl_issued", milestones(6), docs)).toBeNull();
+
+    const bl = { id: "b1", title: "Gross weight mismatch: invoice 3,480 kg vs bill of lading 3,520 kg", severity: "high" as const, status: "open" as const, kind: "document_mismatch", proposalPending: false, against: "bill_of_lading" };
+    const held = facts({ milestones: milestones(6), docTypesOnFile: docs, issues: [bl] });
+    expect(first("forwarder", held)).toMatchObject({ kind: "issue", title: "Hold the bill of lading", detail: bl.title, ref: "b1" });
+    const pl = { ...bl, id: "p1", against: "packing_list" };
+    expect(first("forwarder", facts({ milestones: milestones(6), docTypesOnFile: docs, issues: [pl] }))).toMatchObject({
+      kind: "milestone", title: 'Mark "BL issued" done',
+    });
+  });
+
+  it("cha: an open invoice vs shipping bill mismatch holds customs clearance", () => {
+    const sb = { id: "s1", title: "Package count mismatch: invoice 120 vs shipping bill 118", severity: "medium" as const, status: "open" as const, kind: "document_mismatch", proposalPending: false, against: "shipping_bill" };
+    const held = facts({ milestones: milestones(4), docTypesOnFile: ["shipping_bill"], issues: [sb] });
+    expect(first("cha", held)).toMatchObject({ kind: "issue", title: "Hold customs clearance", detail: sb.title });
+    expect(milestoneBlocker("cha", "customs_cleared", milestones(4), ["shipping_bill"], { hasOpenMismatch: true })).toMatch(/mismatch/);
+  });
+
   it("forwarder with nothing due is told who the shipment is waiting on", () => {
     const a = first("forwarder", facts());
     expect(a.kind).toBe("wait");

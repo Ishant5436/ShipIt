@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cols, newId } from "./db";
 import { getSessionUser } from "./auth";
-import { env } from "./env";
 import type { DocumentVersion, MagicLink, Role, Shipment, ShipmentMember, User } from "./types";
 import type { Session } from "./session";
+import { publicBaseUrl } from "./public-url";
 
 /** Thrown by access helpers; route handlers turn it into a JSON error. */
 export class HttpError extends Error {
@@ -137,6 +137,8 @@ export async function issueMagicLink(args: {
   role: Role;
   createdBy: string;
   now?: Date;
+  /** Where the link should point; defaults to publicBaseUrl() (see lib/public-url). */
+  baseUrl?: string;
 }): Promise<{ url: string; link: MagicLink }> {
   const raw = randomBytes(24).toString("base64url");
   const now = args.now ?? new Date();
@@ -153,7 +155,7 @@ export async function issueMagicLink(args: {
   };
   const { magicLinks } = await cols();
   await magicLinks.insertOne(link);
-  return { url: `${env.appUrl}/m/${raw}`, link };
+  return { url: `${args.baseUrl ?? publicBaseUrl()}/m/${raw}`, link };
 }
 
 /** Looks a raw token up by hash. Reusable until expiry; first use is recorded. */

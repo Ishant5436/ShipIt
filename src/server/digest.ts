@@ -1,8 +1,8 @@
 import { cols } from "@/lib/db";
-import { env } from "@/lib/env";
 import { sendEmail } from "@/lib/email";
 import type { Role, User } from "@/lib/types";
 import { inboxFor } from "./inbox";
+import { publicBaseUrl } from "@/lib/public-url";
 
 /**
  * Daily digest: one email per person with their next steps across active
@@ -30,7 +30,7 @@ export async function buildDigest(user: User): Promise<{ subject: string; text: 
     ...lines,
     "",
     unread ? `You have ${unread} unread notification${unread === 1 ? "" : "s"}.` : "",
-    `Open ShipIt: ${env.appUrl}/dashboard`,
+    `Open ShipIt: ${publicBaseUrl()}/dashboard`,
     "",
     "You get this email because you are on an active ShipIt shipment.",
   ]

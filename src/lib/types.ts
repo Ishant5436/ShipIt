@@ -241,6 +241,8 @@ export const Issue = z.object({
   refs: z.array(z.string()),
   /** For document mismatches: which extracted field disagrees (lets the Auditor close it when fixed). */
   field: z.string().nullable().optional(),
+  /** For document mismatches: the document compared with the invoice. Missing on older issues, which mean the packing list. */
+  against: z.enum(["packing_list", "shipping_bill", "bill_of_lading"]).nullable().optional(),
   createdAt: date,
   resolvedAt: date.nullable(),
   resolvedBy: id.nullable(),

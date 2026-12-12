@@ -230,8 +230,19 @@ describe("join by code: a person's state towards the room", () => {
 
   it("OUTSIDER stays OUTSIDER while signed in through a one-room invite link", async () => {
     const code = await issue();
-    await expectHttp(join(transporter, code.code, T0, "other-shipment"), 403, /Sign in with your password/);
+    await expectHttp(join(transporter, code.code, T0, "other-shipment"), 403, /invite link.*Sign in with your email and password/);
     expect(store.guests.docs).toHaveLength(0);
+  });
+
+  it("MEMBER on an invite link who enters their own room's code is sent to that room", async () => {
+    const code = await issue();
+    expect(await join(forwarder, code.code, T0, SHIPMENT)).toEqual({ shipmentId: SHIPMENT, as: "member", alreadyJoined: true });
+    expect(store.guests.docs).toHaveLength(0);
+  });
+
+  it("MEMBER of another room on an invite link cannot use it to join this one", async () => {
+    const code = await issue();
+    await expectHttp(join(forwarder, code.code, T0, "other-shipment"), 403, /invite link/);
   });
 });
 
@@ -283,6 +294,27 @@ describe("join by code: the share code's state", () => {
       await expectHttp(join(transporter, bad), 404, /not valid or has expired/);
     }
     expect(store.guests.docs).toHaveLength(0);
+  });
+
+  it("new codes only use characters that cannot be mistaken for each other", async () => {
+    for (let i = 0; i < 40; i++) {
+      const code = await issue(at(i / 100));
+      expect(code.code).toMatch(/^[34679ACDEFHJKMNPRTWXY]{6}$/);
+    }
+  });
+
+  it("a code is read the same however it is typed or pasted on the other device", async () => {
+    const code = await issue();
+    const shown = rc.formatCode(code.code); // e.g. "K7M-4TX", as the room shows it
+    for (const typed of [shown, shown.toLowerCase(), shown.replace("-", " "), shown.replace("-", "\u2013"), ` ${shown}. `, code.code]) {
+      expect((await join(transporter, typed)).shipmentId, typed).toBe(SHIPMENT);
+    }
+    expect(store.guests.docs).toHaveLength(1);
+  });
+
+  it("a live code issued before the new alphabet still admits people until it expires", async () => {
+    await store.roomCodes.insertOne({ _id: "old-code", shipmentId: SHIPMENT, code: "QK999E", createdBy: exporter._id, createdAt: T0, expiresAt: at(7), revokedAt: null, uses: 0 });
+    expect(await join(transporter, "qk9-99e")).toEqual({ shipmentId: SHIPMENT, as: "guest", alreadyJoined: false });
   });
 });
 

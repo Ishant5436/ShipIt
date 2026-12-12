@@ -6,6 +6,9 @@ import { publish } from "./realtime";
 import { rateLimit } from "./security";
 import type { RoomCode, Shipment, User } from "./types";
 import type { Session } from "./session";
+import { CODE_ALPHABET, CODE_LENGTH, ISSUE_ALPHABET, formatCode, normalizeCode } from "./share-code";
+
+export { CODE_ALPHABET, CODE_LENGTH, ISSUE_ALPHABET, formatCode, normalizeCode };
 
 /**
  * Share codes: anyone signed in who enters a shipment's live code joins its
@@ -13,32 +16,18 @@ import type { Session } from "./session";
  * by requireMember() (documents, tasks, milestones, money values) stays closed
  * to them; only the chat routes accept requireChatAccess().
  *
- * Codes are 6 characters from a 31-letter alphabet without look-alikes
- * (0/O, 1/I/L): about 887 million combinations. Join attempts are rate limited
- * per user and per IP, so guessing a live code is not practical.
+ * Codes are 6 characters from an alphabet without look-alikes (see
+ * lib/share-code.ts). Join attempts are rate limited per user and per IP, so
+ * guessing a live code is not practical.
  */
-export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-export const CODE_LENGTH = 6;
 export const CODE_TTL_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function generateCode(): string {
   let out = "";
-  for (let i = 0; i < CODE_LENGTH; i++) out += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+  for (let i = 0; i < CODE_LENGTH; i++) out += ISSUE_ALPHABET[randomInt(ISSUE_ALPHABET.length)];
   return out;
 }
-
-/** Accepts "k7q-4mx", "K7Q 4MX" and similar; returns the canonical code or null. */
-export function normalizeCode(raw: unknown): string | null {
-  if (typeof raw !== "string" || raw.length > 32) return null;
-  const code = raw.toUpperCase().replace(/[\s-]/g, "");
-  if (code.length !== CODE_LENGTH) return null;
-  for (const ch of code) if (!CODE_ALPHABET.includes(ch)) return null;
-  return code;
-}
-
-/** "K7Q4MX" -> "K7Q-4MX" for display. */
-export const formatCode = (code: string) => `${code.slice(0, 3)}-${code.slice(3)}`;
 
 export function isLive(code: Pick<RoomCode, "expiresAt" | "revokedAt">, now = new Date()): boolean {
   return code.revokedAt === null && code.expiresAt > now;
@@ -93,11 +82,11 @@ export async function revokeShareCode(ctx: MemberContext, now = new Date()): Pro
 export type JoinResult = { shipmentId: string; as: "member" | "guest"; alreadyJoined: boolean };
 
 /**
- * Join a room with a code. Signed-in, full sessions only (a magic-link session
- * is pinned to one shipment). Members are just sent to their room.
+ * Join a room with a code. Members are just sent to their room. A magic-link
+ * session is pinned to one shipment: its own room's code opens that room, and
+ * any other code asks for a password sign-in.
  */
 export async function joinWithCode(user: User, session: Session, rawCode: unknown, ip: string, now = new Date()): Promise<JoinResult> {
-  if (session.sid) throw new HttpError(403, "Sign in with your password to join other rooms");
   const [byUser, byIp] = await Promise.all([
     rateLimit(`join:user:${user._id}`, 10, 15 * 60, now),
     rateLimit(`join:ip:${ip}`, 30, 15 * 60, now),
@@ -117,7 +106,8 @@ export async function joinWithCode(user: User, session: Session, rawCode: unknow
 
   const shipmentId = found.shipmentId;
   const member = await c.members.findOne({ shipmentId, userId: user._id });
-  if (member) return { shipmentId, as: "member", alreadyJoined: true };
+  if (member && (!session.sid || session.sid === shipmentId)) return { shipmentId, as: "member", alreadyJoined: true };
+  if (session.sid) throw new HttpError(403, "You opened ShipIt from an invite link, which only covers that shipment. Sign in with your email and password to join other rooms.");
 
   const existing = await c.guests.findOne({ shipmentId, userId: user._id });
   if (existing && existing.removedAt === null) return { shipmentId, as: "guest", alreadyJoined: true };

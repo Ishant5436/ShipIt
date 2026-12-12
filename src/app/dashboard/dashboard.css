@@ -39,7 +39,7 @@
 .shipit-dashboard em {
   font-family: inherit;
   font-style: normal;
-  font-weight: 400;
+  font-weight: inherit;
 }
 
 .shipit-dashboard-eyebrow {

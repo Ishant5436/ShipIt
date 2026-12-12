@@ -1,137 +1,103 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { KeyRound, LoaderCircle, X } from "lucide-react";
 import { cx } from "@/components/ui";
+import { CODE_LENGTH, formatCode, readTypedCode } from "@/lib/share-code";
 
-const LENGTH = 6;
-const ALLOWED = /[2-9A-HJ-NP-Z]/; // same alphabet as lib/room-codes.ts (no 0, O, 1, I, L)
-
-/** Six single-character boxes; paste "K7Q-4MX" anywhere and it fills them all. */
-function CodeInput({ value, onChange, labelId }: { value: string[]; onChange: (v: string[]) => void; labelId: string }) {
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
-  // Keystrokes can arrive faster than React re-renders: always build on the latest code.
-  const latest = useRef(value);
-  useEffect(() => {
-    latest.current = value;
-  }, [value]);
-  const commit = (next: string[]) => {
-    latest.current = next;
-    onChange(next);
-  };
-
-  const setFrom = (start: number, raw: string) => {
-    const chars = raw.toUpperCase().split("").filter((c) => ALLOWED.test(c));
-    if (chars.length === 0) return;
-    const next = [...latest.current];
-    let i = start;
-    for (const c of chars) {
-      if (i >= LENGTH) break;
-      next[i++] = c;
-    }
-    commit(next);
-    refs.current[Math.min(i, LENGTH - 1)]?.focus();
-  };
-
-  const onKey = (i: number, e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !latest.current[i] && i > 0) {
-      const next = [...latest.current];
-      next[i - 1] = "";
-      commit(next);
-      refs.current[i - 1]?.focus();
-      e.preventDefault();
-    } else if (e.key === "ArrowLeft" && i > 0) refs.current[i - 1]?.focus();
-    else if (e.key === "ArrowRight" && i < LENGTH - 1) refs.current[i + 1]?.focus();
-  };
-
-  return (
-    <div role="group" aria-labelledby={labelId} className="flex items-center justify-center gap-1.5 sm:gap-2">
-      {value.map((c, i) => (
-        <span key={i} className="contents">
-          {i === 3 ? <span aria-hidden className="px-0.5 text-lg font-semibold text-[#a3b3b8]">-</span> : null}
-          <input
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            value={c}
-            inputMode="text"
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            aria-label={`Character ${i + 1} of ${LENGTH}`}
-            onChange={(e) => {
-              const v = e.target.value;
-              const old = latest.current[i];
-              if (!v) {
-                const next = [...latest.current];
-                next[i] = "";
-                commit(next);
-              } else {
-                // Typing into a filled box: keep only what is new, and let extra characters flow on.
-                setFrom(i, old && v.length > 1 && v.startsWith(old) ? v.slice(old.length) : v);
-              }
-            }}
-            onPaste={(e: ClipboardEvent<HTMLInputElement>) => {
-              e.preventDefault();
-              setFrom(i, e.clipboardData.getData("text"));
-            }}
-            onKeyDown={(e) => onKey(i, e)}
-            placeholder=" "
-            className="shipit-code-box size-11 rounded-xl text-center text-lg font-semibold uppercase sm:size-12"
-          />
-        </span>
-      ))}
-    </div>
-  );
+/** What to tell someone about the code as they type it. */
+function hintFor(raw: string): { tone: "muted" | "warn"; text: string } {
+  const read = readTypedCode(raw);
+  if (read.ok) return { tone: "muted", text: `Ready to join ${formatCode(read.code)}` };
+  if (read.reason === "invalid_char") {
+    return { tone: "warn", text: `Codes never contain ${read.chars?.join(", ") ?? "that character"}. Check it with your partner: 0, O, 1, I and L are never used.` };
+  }
+  if (read.reason === "long") return { tone: "warn", text: `A room code has ${CODE_LENGTH} characters. Remove the extra ones.` };
+  const count = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").length;
+  return { tone: "muted", text: `${count} of ${CODE_LENGTH} characters. Capitals, spaces and dashes don't matter.` };
 }
 
-/** The join form used by the dialog and the empty state. POST /api/join, then open the room. */
+/**
+ * The join form used by the dialog and the empty state. POST /api/join, then
+ * open the room. One plain text field: typing, pasting "TH4-USN", "th4 usn"
+ * or a phone keyboard's autocorrected text all read the same way.
+ */
 export function JoinRoomForm({ onJoined, autoFocus = false }: { onJoined?: () => void; autoFocus?: boolean }) {
   const router = useRouter();
-  const labelId = useId();
-  const [code, setCode] = useState<string[]>(() => Array(LENGTH).fill(""));
+  const inputId = useId();
+  const hintId = useId();
+  const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const full = code.every(Boolean);
-  const wrap = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const read = readTypedCode(raw);
+  const hint = hintFor(raw);
 
   useEffect(() => {
-    if (autoFocus) wrap.current?.querySelector("input")?.focus();
+    if (autoFocus) input.current?.focus();
   }, [autoFocus]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!full) return;
+    if (!read.ok || busy) return;
+    const code = read.code;
     setBusy(true);
     setError(null);
     try {
       const res = await fetch("/api/join", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ code: code.join("") }),
+        body: JSON.stringify({ code }),
       });
       const data = (await res.json().catch(() => ({}))) as { shipmentId?: string; error?: string };
       if (!res.ok || !data.shipmentId) {
-        setError(data.error ?? "Could not join that room.");
+        if (res.status === 401) setError("Your session has ended. Sign in again, then enter the code.");
+        else if (res.status === 404)
+          setError(`No live room uses ${formatCode(code)}. Check each character with your partner, or ask them to tap "Copy code" in the room and send it to you.`);
+        else setError(data.error ?? "Could not join that room.");
+        input.current?.focus();
         return;
       }
       onJoined?.();
       router.push(`/chat?shipment=${encodeURIComponent(data.shipmentId)}`);
       router.refresh();
     } catch {
-      setError("Could not reach ShipIt. Check your connection and try again.");
+      setError("Could not reach ShipIt. Check that this device is on the same network as the ShipIt server, then try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form ref={wrap} onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
-      <p id={labelId} className="text-center font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#50676f]">
+    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
+      <label htmlFor={inputId} className="text-center font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#50676f]">
         Room code
+      </label>
+      <input
+        ref={input}
+        id={inputId}
+        name="code"
+        value={raw}
+        onChange={(e) => {
+          setRaw(e.target.value);
+          if (error) setError(null);
+        }}
+        maxLength={24}
+        inputMode="text"
+        autoCapitalize="characters"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="go"
+        placeholder="K7M-4TX"
+        aria-describedby={hintId}
+        aria-invalid={hint.tone === "warn" || Boolean(error)}
+        className="shipit-code-field h-14 w-full rounded-xl border px-4 text-center font-mono text-2xl font-medium uppercase tracking-[0.3em] placeholder:tracking-[0.3em]"
+      />
+      <p id={hintId} aria-live="polite" className={cx("min-h-[2.5em] text-center text-xs leading-relaxed", hint.tone === "warn" ? "text-[#8a5a14]" : "text-[#50676f]")}>
+        {hint.text}
       </p>
-      <CodeInput value={code} onChange={setCode} labelId={labelId} />
       {error ? (
         <p role="alert" className="rounded-lg bg-[#fbe9e7] px-3 py-2 text-center text-sm text-[#9a2f2b]">
           {error}
@@ -139,7 +105,7 @@ export function JoinRoomForm({ onJoined, autoFocus = false }: { onJoined?: () =>
       ) : null}
       <button
         type="submit"
-        disabled={!full || busy}
+        disabled={!read.ok || busy}
         className="shipit-chat-send inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold disabled:opacity-50"
       >
         {busy ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : <KeyRound aria-hidden className="size-4" />}

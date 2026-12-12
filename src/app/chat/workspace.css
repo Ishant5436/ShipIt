@@ -36,7 +36,7 @@
 .shipit-chat em, .shipit-chat .shipit-accent {
   font-family: inherit;
   font-style: normal;
-  font-weight: 400;
+  font-weight: inherit;
   color: var(--chat-teal);
 }
 
@@ -266,14 +266,16 @@
 .shipit-chat .shipit-file-preview-action:focus-visible { outline-color: var(--chat-sand); }
 
 /* Code entry (join a room) */
-.shipit-code-box {
-  border: 1px solid #102f3d33;
+.shipit-code-field {
+  border-color: #102f3d33;
   background: var(--chat-white);
   color: var(--chat-ink);
   font-family: var(--landing-mono), ui-monospace, monospace;
 }
-.shipit-code-box:focus { border-color: var(--chat-ink); outline: none; box-shadow: 0 0 0 3px #287f8e33; }
-.shipit-code-box:not(:placeholder-shown) { border-color: var(--chat-ink); }
+.shipit-code-field::placeholder { color: #102f3d40; }
+.shipit-code-field:focus { border-color: var(--chat-ink); outline: none; box-shadow: 0 0 0 3px #287f8e33; }
+.shipit-code-field:not(:placeholder-shown) { border-color: var(--chat-ink); }
+.shipit-code-field[aria-invalid="true"] { border-color: #b96927; }
 
 @media (max-width: 63.999rem) and (max-height: 37rem) {
   .shipit-chat { min-height: 100dvh; height: auto; overflow: visible; }

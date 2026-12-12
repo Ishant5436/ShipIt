@@ -47,20 +47,20 @@ body {
 @layer components {
 /*
  * Type system, the same on the home page, sign-in and inside the app:
- * - Geist for everything: 400 for text, 500 for labels, 600 for titles.
- * - Geist Mono for codes, reference numbers and small uppercase eyebrows.
- * - Accent words in a heading stay in Geist, at 400 weight in teal, so
- *   "Good evening, Test." reads as one line, not two typefaces.
+ * - IBM Plex Sans for everything: 400 for text, 500 for labels, 600 for titles.
+ * - IBM Plex Mono for codes, reference numbers and small uppercase eyebrows.
+ * - Accent words in a heading keep its font and weight and only turn teal,
+ *   so "Good evening, Test." reads as one line.
  * Tight tracking only on big headings; small text keeps normal spacing.
  */
 .font-display {
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
 }
 
 :where(h1, h2).font-display,
 :where(h1, h2):where(.font-display *) {
-  letter-spacing: -0.025em;
+  letter-spacing: -0.015em;
 }
 
 /* Bold UI text (titles, names, pills) uses the heading face. */
@@ -71,7 +71,7 @@ body {
 .shipit-accent {
   font-family: inherit;
   font-style: normal;
-  font-weight: 400;
+  font-weight: inherit;
   color: var(--color-teal);
 }
 }

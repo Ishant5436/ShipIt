@@ -28,7 +28,7 @@
 
 .shipit-auth em {
   font-family: inherit;
-  font-weight: 400;
+  font-weight: inherit;
   font-style: normal;
 }
 
@@ -108,7 +108,7 @@
   align-items: center;
   gap: 0.65rem;
   font: 700 1.45rem var(--landing-heading), sans-serif;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.025em;
   color: var(--ocean);
 }
 .shipit-auth-dot { color: var(--teal); }

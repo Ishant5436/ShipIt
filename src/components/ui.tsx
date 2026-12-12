@@ -6,8 +6,8 @@ import type { HealthBand } from "@/lib/types";
 /**
  * ShipIt design primitives in the landing and sign-in style (Figma
  * "ShipIt – Sign in, Sign up & Join room"): sand pages, ivory cards with a
- * soft ocean shadow, deep-ocean pill buttons, Geist headings with a
- * lighter teal accent word, and Geist Mono "05 / SECTION" labels in teal.
+ * soft ocean shadow, deep-ocean pill buttons, IBM Plex Sans headings with a
+ * teal accent word, and IBM Plex Mono "05 / SECTION" labels in teal.
  */
 
 export function cx(...parts: Array<string | false | null | undefined>) {
@@ -16,7 +16,7 @@ export function cx(...parts: Array<string | false | null | undefined>) {
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-2.5 font-[family-name:var(--landing-heading)] text-[22px] font-bold text-ink", className)} style={{ letterSpacing: "-0.05em" }}>
+    <span className={cx("inline-flex items-center gap-2.5 font-[family-name:var(--landing-heading)] text-[22px] font-bold text-ink", className)} style={{ letterSpacing: "-0.03em" }}>
       <span aria-hidden className="grid size-9 place-items-center rounded-full bg-brand text-sand">
         <Ship className="size-4" />
       </span>

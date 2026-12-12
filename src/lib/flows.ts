@@ -24,6 +24,42 @@ export const DOC_UPLOADERS: Record<DocType, readonly Role[]> = {
   other: ["exporter", "forwarder", "cha", "transporter"],
 };
 
+/* Reading a document again ------------------------------------------ */
+
+/** A read with no result after this long can be started again by hand. */
+export const MANUAL_REREAD_AFTER_MS = 2 * 60 * 1000;
+/** A read with no result after this long was cut off (a restart); the agents start it again. */
+export const STALE_READ_AFTER_MS = 10 * 60 * 1000;
+/** Reads started for one version before it is marked failed and handed to a person. */
+export const MAX_READ_ATTEMPTS = 3;
+
+type ReadState = { extraction_status: string; readStartedAt?: Date | null; createdAt: Date };
+
+/** When the current read started (older versions only have createdAt). */
+export const readStartedAt = (v: ReadState): Date => v.readStartedAt ?? v.createdAt;
+
+/**
+ * Whether a version may be read again by hand: a read that needs review or
+ * failed, or one still "pending" well past any real read time. A version whose
+ * fields were read or confirmed is corrected with Edit fields instead.
+ */
+export function rereadAllowed(v: ReadState, now: Date): boolean {
+  if (v.extraction_status === "needs_review" || v.extraction_status === "failed") return true;
+  return v.extraction_status === "pending" && now.getTime() - readStartedAt(v).getTime() >= MANUAL_REREAD_AFTER_MS;
+}
+
+/** The exporter (or admin) and the role that uploads this type may ask for a read again. */
+export const canAskReread = (role: Role, type: DocType): boolean =>
+  role === "exporter" || role === "admin" || (type !== "other" && canUpload(role, type));
+
+/**
+ * The reader's judgement of the file's type differs from the type it was
+ * uploaded as ("other" on either side is never a mismatch).
+ */
+export function wrongType(uploadedAs: DocType, detected: DocType | null | undefined): detected is DocType {
+  return !!detected && detected !== "other" && uploadedAs !== "other" && detected !== uploadedAs;
+}
+
 export function canUpload(role: Role, type: DocType): boolean {
   return role === "admin" || DOC_UPLOADERS[type].includes(role);
 }

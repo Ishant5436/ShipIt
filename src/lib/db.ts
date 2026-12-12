@@ -85,6 +85,33 @@ export async function cols() {
 }
 export type Cols = Awaited<ReturnType<typeof cols>>;
 
+/**
+ * One document record per shipment and type: concurrent first uploads of a type
+ * can then never create two. Databases made before this index was unique have
+ * the same keys without it; MongoDB keeps one index per key pattern, so that
+ * one is replaced. If old duplicates block the unique index, the app keeps
+ * running on the old index and logs why.
+ */
+export async function ensureUniqueDocumentIndex(db: Db) {
+  const docs = db.collection("documents");
+  const spec = { shipmentId: 1, type: 1 };
+  try {
+    await docs.createIndex(spec, { unique: true });
+  } catch (err) {
+    const code = (err as { code?: number }).code;
+    if (code !== 85 && code !== 86) throw err; // 85/86: an index on these keys exists with other options
+    const old = (await docs.indexes()).find((i) => i.key.shipmentId === 1 && i.key.type === 1 && Object.keys(i.key).length === 2);
+    if (!old?.name || old.unique) return;
+    await docs.dropIndex(old.name);
+    try {
+      await docs.createIndex(spec, { unique: true });
+    } catch (dupErr) {
+      console.error("documents: unique (shipmentId, type) index not created; duplicates exist", dupErr);
+      await docs.createIndex(spec);
+    }
+  }
+}
+
 async function ensureIndexes(db: Db) {
   const idx = (name: string): Collection => db.collection(name);
   await Promise.all([
@@ -95,7 +122,7 @@ async function ensureIndexes(db: Db) {
     idx("shipment_members").createIndex({ shipmentId: 1, userId: 1 }, { unique: true }),
     idx("shipment_members").createIndex({ userId: 1 }),
     idx("magic_links").createIndex({ tokenHash: 1 }, { unique: true }),
-    idx("documents").createIndex({ shipmentId: 1, type: 1 }),
+    ensureUniqueDocumentIndex(db),
     idx("document_versions").createIndex({ documentId: 1, version: -1 }),
     idx("milestones").createIndex({ shipmentId: 1, order: 1 }, { unique: true }),
     idx("tasks").createIndex({ shipmentId: 1, status: 1, dueAt: 1 }),

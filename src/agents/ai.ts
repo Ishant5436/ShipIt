@@ -82,6 +82,12 @@ export type ToolLoopOptions = {
   handlers?: Record<string, ToolHandler>;
   maxTurns?: number;
   maxTokens?: number;
+  /** Checked after each round of tool calls: true ends the loop there, without asking the model to reply again. */
+  stopWhen?: () => boolean;
+  /** Gemini only: extra attempts after a rate limit, a server error or a dropped connection. Default 0. */
+  retries?: number;
+  /** Gemini only: the longest wait before a retry. Lower it where a person is waiting for the reply. Default 20 s. */
+  maxRetryWaitMs?: number;
 };
 
 export type ToolLoopResult = { text: string; turns: number; toolCalls: number };
@@ -126,6 +132,49 @@ function geminiUserParts(user: ToolLoopOptions["user"]): GeminiPart[] {
   });
 }
 
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+const MAX_RETRY_WAIT_MS = 20_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Google's suggested wait from a 429 body (RetryInfo "16s"), or null. */
+function retryDelayMs(body: unknown): number | null {
+  const details = (body as { error?: { details?: Array<{ retryDelay?: unknown }> } })?.error?.details ?? [];
+  for (const d of details) {
+    const m = typeof d.retryDelay === "string" ? /^(\d+(?:\.\d+)?)s$/.exec(d.retryDelay) : null;
+    if (m) return Math.ceil(Number(m[1]) * 1000);
+  }
+  return null;
+}
+
+/**
+ * One generateContent call, retried on rate limits, server errors and dropped
+ * connections. A wait Google asks for beyond MAX_RETRY_WAIT_MS (a daily quota)
+ * is not retried. Each attempt has its own 30 s timeout.
+ */
+async function geminiRequest(url: string, body: string, retries: number, maxWait = MAX_RETRY_WAIT_MS): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let wait = 1000 * 2 ** attempt;
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.geminiKey },
+        body,
+        signal: AbortSignal.timeout(30_000),
+        redirect: "error",
+      });
+      if (res.ok || !RETRYABLE_STATUS.has(res.status) || attempt >= retries) return res;
+      const asked = res.status === 429 ? retryDelayMs(await res.json().catch(() => null)) : null;
+      if (asked !== null) {
+        if (asked > maxWait) return new Response(null, { status: res.status });
+        wait = asked + 500;
+      }
+    } catch (err) {
+      if (attempt >= retries) throw new AiError(`Gemini request failed (${err instanceof Error ? err.name : "network error"})`);
+    }
+    await sleep(Math.min(wait, maxWait));
+  }
+}
+
 async function runGeminiToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult> {
   const contents: GeminiContent[] = [{ role: "user", parts: geminiUserParts(opts.user) }];
   const functionDeclarations = (opts.tools ?? []).map((tool) => ({
@@ -135,31 +184,31 @@ async function runGeminiToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult>
   }));
   const handlers = opts.handlers ?? {};
   const maxTurns = opts.maxTurns ?? 6;
-  const signal = AbortSignal.timeout(30_000);
   const model = encodeURIComponent(env.geminiModel);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   let toolCalls = 0;
 
   for (let turn = 1; turn <= maxTurns; turn++) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": env.geminiKey },
-      body: JSON.stringify({
+    const res = await geminiRequest(
+      url,
+      JSON.stringify({
         systemInstruction: { parts: [{ text: opts.system }] },
         contents,
         generationConfig: { maxOutputTokens: opts.maxTokens ?? 16000 },
         ...(functionDeclarations.length > 0 ? { tools: [{ functionDeclarations }] } : {}),
       }),
-      signal,
-      redirect: "error",
-    });
+      opts.retries ?? 0,
+      opts.maxRetryWaitMs,
+    );
     if (!res.ok) throw new AiError(`Gemini request failed (HTTP ${res.status})`);
 
     const body: { candidates?: { finishReason?: string; content?: GeminiContent }[] } = await res.json();
     const candidate = body.candidates?.[0];
     const parts = candidate?.content?.parts;
     if (!parts?.length || (candidate?.finishReason && candidate.finishReason !== "STOP")) {
-      throw new AiError("Gemini did not complete its response");
+      // The reason (MAX_TOKENS, SAFETY, MALFORMED_FUNCTION_CALL...) is a fixed enum name, safe to log.
+      const reason = /^[A-Z_]{1,40}$/.test(candidate?.finishReason ?? "") ? candidate?.finishReason : "no content";
+      throw new AiError(`Gemini did not complete its response (${reason})`);
     }
     const calls = parts.flatMap((part) => part.functionCall ? [part.functionCall] : []);
     if (calls.length === 0) {
@@ -183,6 +232,7 @@ async function runGeminiToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult>
       results.push({ functionResponse: { name: call.name, id: call.id, response } });
     }
     contents.push({ role: "user", parts: results });
+    if (opts.stopWhen?.()) return { text: "", turns: turn, toolCalls };
   }
   throw new AiError(`Gemini did not finish within ${maxTurns} turns`);
 }
@@ -233,6 +283,7 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult
       results.push(await runOneTool(use, handlers));
     }
     messages.push({ role: "user", content: results });
+    if (opts.stopWhen?.()) return { text: textOf(res.content), turns: turn, toolCalls };
   }
   throw new AiError(`The model did not finish within ${maxTurns} turns`);
 }

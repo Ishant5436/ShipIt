@@ -8,19 +8,41 @@ import type { DocumentRec, DocumentVersion } from "@/lib/types";
  */
 const h = vi.hoisted(() => ({
   reply: null as unknown,
+  /** Per call to the model: "ok", "fail-after" (reads, then the reply fails) or "fail" (fails before reading). */
+  script: [] as Array<"ok" | "fail-after" | "fail">,
+  loopCalls: 0,
   saveExtraction: vi.fn(),
   reportAgentError: vi.fn(),
+  postMessage: vi.fn(),
+  createTask: vi.fn(),
+  tasksClosed: vi.fn(),
+  /** Versions and documents the stand-in database serves, for recoverStaleReads. */
+  stale: [] as Array<Record<string, unknown>>,
+  updateOne: vi.fn<(filter: unknown, update: unknown) => Promise<{ modifiedCount: number }>>(async () => ({ modifiedCount: 1 })),
 }));
 
 vi.mock("@/lib/env", () => ({ modes: { ai: true }, env: {} }));
 vi.mock("@/lib/storage", () => ({ readObjectBytes: async () => new Uint8Array([37, 80, 68, 70]) }));
 vi.mock("@/lib/audit", () => ({ agentActor: () => ({ type: "agent", id: "auditor", name: "Document Auditor" }) }));
-vi.mock("@/lib/db", () => ({ cols: async () => ({ tasks: { findOne: async () => ({ _id: "already-open" }) } }) }));
+vi.mock("@/lib/db", () => ({
+  cols: async () => ({
+    tasks: { findOne: async () => null, updateMany: h.tasksClosed },
+    versions: {
+      find: () => ({ toArray: async () => h.stale }),
+      findOne: async (q: { _id: string }) => h.stale.find((v) => v._id === q._id) ?? null,
+      updateOne: h.updateOne,
+    },
+    documents: {
+      findOne: async () => ({ _id: "d1", type: "commercial_invoice", name: "invoice.pdf", currentVersion: 1 }),
+      find: () => ({ toArray: async () => [] }), // nothing to compare against
+    },
+  }),
+}));
 vi.mock("@/lib/ops", () => ({
   saveExtraction: h.saveExtraction,
-  createTask: vi.fn(),
+  createTask: h.createTask,
   flagIssue: vi.fn(),
-  postMessage: vi.fn(),
+  postMessage: h.postMessage,
   resolveIssueByAgent: vi.fn(),
 }));
 vi.mock("@/agents/ai", async (importOriginal) => {
@@ -30,13 +52,16 @@ vi.mock("@/agents/ai", async (importOriginal) => {
     reportAgentError: h.reportAgentError,
     // Stands in for Gemini/Claude: calls record_fields once with the prepared reply.
     runToolLoop: async (opts: { handlers: Record<string, (input: unknown) => Promise<string>> }) => {
+      const step = h.script[h.loopCalls++] ?? "ok";
+      if (step === "fail") throw new Error("Gemini did not complete its response (MALFORMED_FUNCTION_CALL)");
       await opts.handlers.record_fields(h.reply);
+      if (step === "fail-after") throw new Error("Gemini did not complete its response (no content)");
       return {};
     },
   };
 });
 
-const { extractFields } = await import("@/agents/auditor");
+const { extractFields, recoverStaleReads } = await import("@/agents/auditor");
 
 const version = { _id: "v1", version: 1, mimeType: "application/pdf", size: 2500, storageKey: "k", fileName: "invoice.pdf" } as unknown as DocumentVersion;
 const doc = { _id: "d1", type: "commercial_invoice" } as unknown as DocumentRec;
@@ -66,8 +91,15 @@ async function stored() {
 }
 
 beforeEach(() => {
+  h.script = [];
+  h.loopCalls = 0;
   h.saveExtraction.mockReset();
   h.reportAgentError.mockReset();
+  h.postMessage.mockReset();
+  h.createTask.mockReset();
+  h.tasksClosed.mockReset();
+  h.updateOne.mockClear();
+  h.stale = [];
 });
 
 describe("toKilograms", () => {
@@ -123,5 +155,80 @@ describe("extract_fields stores weights in kilograms", () => {
     const [, , , fields, conf] = h.saveExtraction.mock.calls.at(-1)!;
     expect(fields).toMatchObject({ gross_weight_kg: null, net_weight_kg: 3120 });
     expect(conf).not.toHaveProperty("gross_weight_kg");
+  });
+
+  it("keeps a good read when the model's reply after it fails", async () => {
+    h.reply = reply(3480, 3120);
+    h.script = ["fail-after"];
+    const { fields, status } = await stored();
+    expect(fields).toMatchObject({ gross_weight_kg: 3480, package_count: 120 });
+    expect(status).toBe("done");
+    expect(h.loopCalls).toBe(1);
+  });
+
+  it("tries a failed read once more before handing it to a person", async () => {
+    h.reply = reply(3480, 3120);
+    h.script = ["fail", "ok"];
+    expect((await stored()).status).toBe("done");
+    expect(h.loopCalls).toBe(2);
+
+    h.script = ["fail", "fail"];
+    h.loopCalls = 0;
+    await extractFields("s1", version, doc);
+    expect(h.loopCalls).toBe(2);
+    expect(h.reportAgentError).toHaveBeenCalledOnce();
+    expect(h.saveExtraction.mock.calls.at(-1)![5]).toBe("needs_review");
+  });
+
+  it("a file that looks like another type waits for a person and says so in the room", async () => {
+    h.reply = { ...reply(3480, 3120), document_type: "packing_list" };
+    await extractFields("s1", version, doc);
+    const call = h.saveExtraction.mock.calls.at(-1)!;
+    expect(call[5]).toBe("needs_review");
+    expect(call[6]).toEqual({ detected_type: "packing_list" });
+    expect(h.postMessage.mock.calls[0][2]).toMatch(/uploaded as the Commercial invoice \(v1\) but looks like a Packing list/);
+    expect(h.createTask.mock.calls[0][2].title).toMatch(/it looks like a Packing list/);
+  });
+
+  it("the right type, 'other' or no judgement are read as usual, and a good read closes the review task", async () => {
+    for (const t of ["commercial_invoice", "other", null]) {
+      h.reply = { ...reply(3480, 3120), document_type: t };
+      expect((await stored()).status).toBe("done");
+    }
+    expect(h.postMessage).not.toHaveBeenCalled();
+    expect(h.tasksClosed).toHaveBeenCalledWith({ shipmentId: "s1", refId: "v1", status: "open" }, expect.anything());
+  });
+});
+
+describe("recoverStaleReads", () => {
+  const old = new Date(Date.now() - 60 * 60_000);
+  const stuck = (over: Record<string, unknown>) => ({
+    ...version, shipmentId: "s1", documentId: "d1", extraction_status: "pending", extracted_fields: null, createdAt: old, ...over,
+  });
+
+  it("reads a cut-off file again, claiming it first", async () => {
+    h.reply = reply(3480, 3120);
+    h.stale = [stuck({ readStartedAt: old, readAttempts: 1 })];
+    expect(await recoverStaleReads("s1")).toBe(1);
+    expect(h.updateOne.mock.calls[0]).toEqual([
+      { _id: "v1", extraction_status: "pending", readStartedAt: old },
+      { $set: { readStartedAt: expect.any(Date) }, $inc: { readAttempts: 1 } },
+    ]);
+    expect(h.saveExtraction.mock.calls.at(-1)![5]).toBe("done");
+  });
+
+  it("skips a file another run already claimed", async () => {
+    h.stale = [stuck({})];
+    h.updateOne.mockResolvedValueOnce({ modifiedCount: 0 });
+    expect(await recoverStaleReads("s1")).toBe(0);
+    expect(h.saveExtraction).not.toHaveBeenCalled();
+  });
+
+  it("gives up after three reads: marked failed, with a task for the exporter", async () => {
+    h.stale = [stuck({ readStartedAt: old, readAttempts: 3 })];
+    expect(await recoverStaleReads("s1")).toBe(0);
+    expect(h.updateOne.mock.calls[0][1]).toEqual({ $set: { extraction_status: "failed", readStartedAt: expect.any(Date) } });
+    expect(h.saveExtraction).not.toHaveBeenCalled();
+    expect(h.createTask).toHaveBeenCalledOnce();
   });
 });

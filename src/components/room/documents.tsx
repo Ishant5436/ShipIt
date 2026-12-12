@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { Check, Download, FileText, Lock, LoaderCircle, TriangleExclamationPoint, Upload, X } from "lucide-react";
+import { Check, Download, FileText, Lock, LoaderCircle, RotateCw, TriangleExclamationPoint, Upload, X } from "lucide-react";
 import { Button, Card, CardTitle, EmptyState, Field, Input, Pill, SectionLabel, Select, cx, fmtMoney } from "@/components/ui";
 import { DOC_LABEL, EXTRACTED_FIELDS, type DocType, type ExtractedFieldKey } from "@/lib/types";
 import { FieldsReview } from "./fields-review";
@@ -210,6 +210,26 @@ function ExtractionPill({ status }: { status: RoomVersion["extractionStatus"] })
   return <Pill tone="muted">Reading file</Pill>;
 }
 
+/** Starts the read again after "Needs review", a failed read, or a read cut off mid-way. */
+function RereadButton({ versionId }: { versionId: string }) {
+  const { room } = useRoom();
+  const action = useAction();
+  return (
+    <div>
+      <button
+        type="button"
+        disabled={action.busy}
+        onClick={() => void action.run("reread", () => apiPost(`/api/shipments/${room.shipment.id}/versions/${versionId}/reread`, {}))}
+        className="mt-2 inline-flex min-h-10 items-center gap-1.5 text-sm text-ink-2 hover:text-brand disabled:opacity-60"
+      >
+        {action.busy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <RotateCw className="h-4 w-4" aria-hidden />}
+        Read again
+      </button>
+      <ErrorLine message={action.error} />
+    </div>
+  );
+}
+
 function ApprovalPill({ status }: { status: RoomVersion["approval"]["status"] }) {
   if (status === "approved") return <Pill tone="green">Approved</Pill>;
   if (status === "rejected") return <Pill tone="red">Rejected</Pill>;
@@ -272,7 +292,17 @@ function VersionRow({ doc, version: v, isLatest, workspace }: { doc: RoomDocumen
         </p>
       )}
 
+      {v.looksLike ? (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-warn">
+          <TriangleExclamationPoint className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>
+            This file looks like a {DOC_LABEL[v.looksLike]}, not a {DOC_LABEL[doc.type]}. Upload the right file, or confirm its fields if it
+            is correct. Until then it is not compared with the other documents.
+          </span>
+        </p>
+      ) : null}
       <FieldsTable doc={doc} version={v} />
+      {v.canReread ? <RereadButton versionId={v.id} /> : null}
       {isLatest ? <FieldsReview key={`${v.id}-${v.extractionStatus}`} doc={doc} version={v} /> : null}
 
       {canDecide ? (

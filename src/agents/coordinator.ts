@@ -256,6 +256,7 @@ async function runModelPlan(shipment: Shipment, plan: Plan, now: Date): Promise<
     tools,
     handlers,
     maxTurns: 8,
+    retries: 2,
   });
 }
 

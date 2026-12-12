@@ -8,7 +8,15 @@ import { HttpError, canSee, issueMagicLink, scrubRestricted, type MemberContext 
 import { sendEmail } from "./email";
 import { putObject, storageKeyFor } from "./storage";
 import { computeHealth, countCurrentPendingApprovals, healthInputFromFacts } from "./health";
-import { canUpload, milestoneBlocker, MILESTONE_DOC_GATES, needsAuditorRecheck, typesWithRejectedCurrentVersion } from "./flows";
+import {
+  canAskReread,
+  canUpload,
+  milestoneBlocker,
+  MILESTONE_DOC_GATES,
+  needsAuditorRecheck,
+  rereadAllowed,
+  typesWithRejectedCurrentVersion,
+} from "./flows";
 import { notifyMembers, notifyMentions } from "./notify";
 import {
   DOC_LABEL,
@@ -16,7 +24,6 @@ import {
   ROLE_LABEL,
   type Actor,
   type DocType,
-  type DocumentRec,
   type DocumentVersion,
   type ExtractedFields,
   type Health,
@@ -48,6 +55,7 @@ export type AgentTrigger = {
     | "document.uploaded"
     | "document.decided"
     | "document.reviewed"
+    | "document.reread"
     | "quote.posted"
     | "quote.accepted"
     | "task.created"
@@ -297,30 +305,29 @@ export async function uploadDocument(
   }
   const c = await cols();
   const now = new Date();
-  let doc = await c.documents.findOne({ shipmentId: ctx.shipment._id, type: input.type });
-  const version = (doc?.currentVersion ?? 0) + 1;
   const versionId = newId();
   const storageKey = storageKeyFor(ctx.shipment._id, versionId, input.fileName);
   await putObject(storageKey, input.bytes, input.mimeType);
-  if (!doc) {
-    const rec: DocumentRec = {
-      _id: newId(),
-      shipmentId: ctx.shipment._id,
-      type: input.type,
-      name: input.fileName,
-      currentVersion: version,
-      uploadedBy: ctx.user._id,
-      createdAt: now,
-      updatedAt: now,
-    };
-    await c.documents.insertOne(rec);
-    doc = rec;
-  } else {
-    await c.documents.updateOne(
-      { _id: doc._id },
-      { $set: { currentVersion: version, name: input.fileName, updatedAt: now } },
+  // Take the next version number atomically: two uploads at the same moment get
+  // v2 and v3, never v2 twice. The first upload of a type creates the document.
+  const takeVersion = () =>
+    c.documents.findOneAndUpdate(
+      { shipmentId: ctx.shipment._id, type: input.type },
+      {
+        $inc: { currentVersion: 1 },
+        $set: { name: input.fileName, updatedAt: now },
+        $setOnInsert: { _id: newId(), shipmentId: ctx.shipment._id, type: input.type, uploadedBy: ctx.user._id, createdAt: now },
+      },
+      { upsert: true, returnDocument: "after" },
     );
-  }
+  // Two first uploads of a type at once: the unique (shipmentId, type) index
+  // lets one create the document; the other hits it, and on retry takes v2.
+  const doc = await takeVersion().catch((err: unknown) => {
+    if ((err as { code?: number }).code === 11000) return takeVersion();
+    throw err;
+  });
+  if (!doc) throw new Error("Could not record the document");
+  const version = doc.currentVersion;
   const v: DocumentVersion = {
     _id: versionId,
     documentId: doc._id,
@@ -333,6 +340,7 @@ export async function uploadDocument(
     extracted_fields: input.extracted ?? null,
     extraction_confidence: null,
     extraction_status: input.extracted ? "done" : "pending",
+    ...(input.extracted ? {} : { readStartedAt: now, readAttempts: 1 }),
     approval: { status: "pending", by: null, at: null, note: null },
     uploadedBy: ctx.user._id,
     createdAt: now,
@@ -386,14 +394,50 @@ export async function saveExtraction(
   fields: ExtractedFields,
   confidence: Record<string, number>,
   status: DocumentVersion["extraction_status"],
+  extra: { detected_type?: DocumentVersion["detected_type"] } = {},
 ) {
   const c = await cols();
   await c.versions.updateOne(
     { _id: versionId, shipmentId },
-    { $set: { extracted_fields: fields, extraction_confidence: confidence, extraction_status: status } },
+    { $set: { extracted_fields: fields, extraction_confidence: confidence, extraction_status: status, ...extra } },
   );
   await audit(shipmentId, actor, "document.extracted", { versionId, status });
   await publish(shipmentId, "document.extracted", versionId);
+}
+
+/**
+ * Starts the read of the latest version again: after "Needs review", a failed
+ * read, or a read cut off mid-way (still "Reading file" minutes later). The
+ * claim is atomic, so two clicks start one read.
+ */
+export async function rereadVersion(ctx: MemberContext, versionId: string) {
+  const c = await cols();
+  const v = await c.versions.findOne({ _id: versionId, shipmentId: ctx.shipment._id });
+  if (!v) throw new HttpError(404, "Version not found");
+  const doc = await c.documents.findOne({ _id: v.documentId, shipmentId: ctx.shipment._id });
+  if (!doc) throw new HttpError(404, "Document not found");
+  if (!canAskReread(ctx.role, doc.type)) {
+    throw new HttpError(403, `Only the exporter or the role that uploads the ${DOC_LABEL[doc.type]} can have it read again`);
+  }
+  if (doc.currentVersion !== v.version) throw new HttpError(409, "Only the latest version can be read again");
+  const now = new Date();
+  if (!rereadAllowed(v, now)) {
+    throw new HttpError(
+      409,
+      v.extraction_status === "done" ? "This file has been read. Use Edit fields to correct it." : "This file is still being read. Try again in a minute.",
+    );
+  }
+  const claimed = await c.versions.updateOne(
+    { _id: v._id, extraction_status: v.extraction_status, readStartedAt: v.readStartedAt ?? { $exists: false } },
+    {
+      $set: { extraction_status: "pending", extracted_fields: null, extraction_confidence: null, detected_type: null, readStartedAt: now },
+      $inc: { readAttempts: 1 },
+    },
+  );
+  if (claimed.modifiedCount === 0) throw new HttpError(409, "This file is already being read again");
+  await audit(ctx.shipment._id, userActor(ctx.user), "document.reread", { versionId: v._id, type: doc.type, version: v.version });
+  await publish(ctx.shipment._id, "document.extracted", v._id);
+  dispatch(ctx.shipment._id, { kind: "document.reread", ref: v._id, actorId: ctx.user._id });
 }
 
 /**

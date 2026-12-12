@@ -151,6 +151,9 @@ export async function answerGeminiMention(ctx: MemberContext, question: string):
         }),
         maxTurns: 1,
         maxTokens: 2048,
+        // A person is waiting: retry a short rate-limit wait once, never a long one.
+        retries: 1,
+        maxRetryWaitMs: 5_000,
       });
       if (text.trim()) return text.slice(0, 1600).trim();
       throw new Error("Gemini returned an empty chat reply");

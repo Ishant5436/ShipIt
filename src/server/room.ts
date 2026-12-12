@@ -11,7 +11,17 @@ import {
   type ExtractedFields,
   type Role,
 } from "@/lib/types";
-import { milestoneBlocker, needsAuditorRecheck, nextActions, typesWithRejectedCurrentVersion, uploadableTypes, type FlowFacts } from "@/lib/flows";
+import {
+  canAskReread,
+  milestoneBlocker,
+  needsAuditorRecheck,
+  nextActions,
+  rereadAllowed,
+  typesWithRejectedCurrentVersion,
+  uploadableTypes,
+  wrongType,
+  type FlowFacts,
+} from "@/lib/flows";
 import { estimateEta, greatCircleKm, greatCirclePoints, interpolate, parsePort, routeProgress } from "@/lib/geo";
 import { countCurrentPendingApprovals, currentShipmentHealth } from "@/lib/health";
 
@@ -291,8 +301,11 @@ export async function getRoom(ctx: MemberContext) {
 
   // Versions are already newest first; group them under their document.
   const versionsByDoc = new Map<string, ReturnType<typeof toVersionView>[]>();
+  const docById = new Map(documentRows.map((d) => [d._id, d]));
+  const now = new Date();
   function toVersionView(v: (typeof versionRows)[number]) {
     const r = redactVersion(v, role);
+    const doc = docById.get(v.documentId);
     const extracted: ExtractedFields | null = r.extracted_fields;
     return {
       id: r._id,
@@ -301,6 +314,11 @@ export async function getRoom(ctx: MemberContext) {
       mimeType: r.mimeType,
       size: r.size,
       extractionStatus: r.extraction_status,
+      /** Set when the file looks like another document type than it was uploaded as. */
+      looksLike: doc && wrongType(doc.type, r.detected_type) ? r.detected_type : null,
+      /** "Read again" is offered: latest version, a read that needs review, failed or was cut off, and a role allowed to ask. */
+      canReread:
+        !!doc && doc.currentVersion === r.version && canAskReread(role, doc.type) && rereadAllowed(r, now),
       extracted,
       confidence: r.extraction_confidence,
       approval: {

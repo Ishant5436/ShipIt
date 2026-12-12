@@ -56,7 +56,9 @@ export function checkDocuments(documents: RoomDocument[], canSeeInvoice: boolean
   for (const type of CHECKED_DOCS) {
     const doc = documents.find((d) => d.type === type);
     const version = doc ? currentVersion(doc) : undefined;
-    if (doc && version) sources.push({ type, doc, version });
+    // A file that looks like another type stays out until the exporter confirms it, as in the Auditor.
+    const misfiled = version?.looksLike && version.extractionStatus !== "done";
+    if (doc && version && !misfiled) sources.push({ type, doc, version });
   }
 
   const checks = CHECKED_FIELDS.map(({ key, label, restricted, tolerance }) => {

@@ -170,6 +170,11 @@ export const DocumentVersion = z.object({
   extracted_fields: ExtractedFields.nullable(),
   extraction_confidence: z.record(z.string(), z.number()).nullable(),
   extraction_status: z.enum(["pending", "done", "needs_review", "failed"]),
+  /** What the reader judged the file to be; differs from the document's type when it was uploaded under the wrong one. */
+  detected_type: DocType.nullable().optional(),
+  /** When the current read started, and how many reads were started; used to recover reads cut off by a restart. */
+  readStartedAt: date.optional(),
+  readAttempts: z.number().int().optional(),
   approval: z.object({
     status: z.enum(["pending", "approved", "rejected"]),
     by: id.nullable(),

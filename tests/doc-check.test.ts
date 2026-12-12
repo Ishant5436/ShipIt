@@ -18,6 +18,8 @@ function doc(type: RoomDocument["type"], fields: ExtractedFields | null, version
         mimeType: "application/pdf",
         size: 100,
         extractionStatus: "done",
+        looksLike: null,
+        canReread: false,
         extracted: fields,
         confidence: null,
         approval: { status: "pending", byName: null, at: null, note: null },

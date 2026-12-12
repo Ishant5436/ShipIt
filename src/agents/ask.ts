@@ -153,6 +153,9 @@ async function modelAnswer(ctx: MemberContext, question: string): Promise<string
     tools,
     handlers,
     maxTurns: 6,
+    // A person is waiting: retry a short rate-limit wait once, never a long one.
+    retries: 1,
+    maxRetryWaitMs: 5_000,
   });
   const answer = scrub(text).slice(0, 2000).trim();
   if (!answer) throw new Error("The model returned an empty answer");

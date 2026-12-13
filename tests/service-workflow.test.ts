@@ -360,3 +360,50 @@ it("leases queued webhook retries and keeps the original signed event identity",
     warn.mockRestore();
   }
 });
+
+it("lets partners revise or withdraw quotes and requesters cancel or invite more", async ctx => {
+  if (!online) ctx.skip();
+  const { handleService } = await import("@/server/services");
+  const { createShipment } = await import("@/lib/ops");
+  const c = await db.cols();
+  // requireMember reads the mocked session, which is always the shared exporter.
+  const owner = exporter;
+  const [a, b, late] = ["Alpha", "Beta", "Late"].map((org): User => ({ ...exporter, _id: db.newId(), org, email: org + "@example.com", role: "warehouse" }));
+  await c.users.insertMany([a, b, late]);
+  const shipment = await createShipment(owner, {
+    origin: "Mundra", destination: "Jebel Ali", mode: "sea", incoterm: "FOB", title: "Rice", cargo: "Rice",
+    cutoff: new Date(), etd: new Date(), currency: "USD", freightRate: null, invoiceValue: null,
+  });
+  for (const p of [a, b, late]) await handleService(p, { action: "list", coverage: "Jebel Ali", modes: ["sea"], specialties: "Dry" });
+  await handleService(owner, { action: "request", shipmentId: shipment._id, service: "storage", brief: "Two weeks", providers: [a._id, b._id] });
+  const id = (await c.requests.findOne({ shipmentId: shipment._id }))!._id;
+  const bidOf = async (p: User) => (await c.requests.findOne({ _id: id }))!.bids.find(x => x.providerId === p._id)!;
+
+  // A partner can withdraw only a sent quote, and a withdrawal is final.
+  await expect(handleService(a, { action: "withdraw", id })).rejects.toMatchObject({ status: 409 });
+  await handleService(a, { action: "quote", id, amount: 100, note: "" });
+  expect(await handleService(a, { action: "quote", id, amount: 90, note: "Discount" })).toMatchObject({ message: "Quote updated." });
+  expect(await bidOf(a)).toMatchObject({ status: "quoted", amount: 90, note: "Discount" });
+  // Accepting the price the requester saw before the revision is refused.
+  await expect(handleService(owner, { action: "award", id, providerId: a._id, amount: 100 })).rejects.toMatchObject({ status: 409 });
+  await handleService(b, { action: "quote", id, amount: 120, note: "" });
+  await handleService(b, { action: "withdraw", id });
+  await expect(handleService(b, { action: "quote", id, amount: 80, note: "" })).rejects.toMatchObject({ status: 409 });
+  await expect(handleService(owner, { action: "award", id, providerId: b._id })).rejects.toMatchObject({ status: 409 });
+
+  // Only the requester invites, never a partner twice.
+  await expect(handleService(a, { action: "invite", id, providers: [late._id] })).rejects.toMatchObject({ status: 403 });
+  await expect(handleService(owner, { action: "invite", id, providers: [a._id] })).rejects.toMatchObject({ status: 409 });
+  await handleService(owner, { action: "invite", id, providers: [late._id] });
+  expect(await bidOf(late)).toMatchObject({ status: "invited" });
+  expect(await c.notifications.countDocuments({ userId: late._id })).toBe(1);
+
+  // Cancelling closes the request to every further action.
+  await expect(handleService(a, { action: "cancel", id })).rejects.toMatchObject({ status: 403 });
+  await handleService(owner, { action: "cancel", id });
+  await expect(handleService(owner, { action: "cancel", id })).rejects.toMatchObject({ status: 409 });
+  await expect(handleService(late, { action: "quote", id, amount: 70, note: "" })).rejects.toMatchObject({ status: 409 });
+  await expect(handleService(owner, { action: "award", id, providerId: a._id, amount: 90 })).rejects.toMatchObject({ status: 409 });
+  await expect(handleService(owner, { action: "invite", id, providers: [b._id] })).rejects.toMatchObject({ status: 409 });
+  expect((await c.requests.findOne({ _id: id }))!.winner).toBeNull();
+}, 15_000);

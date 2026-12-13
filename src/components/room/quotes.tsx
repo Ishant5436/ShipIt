@@ -1,5 +1,7 @@
 "use client";
 
+import { compareOffers } from "@/lib/analytics";
+import { OfferComparison } from "@/components/offer-comparison";
 import { useState, type FormEvent } from "react";
 import { Check, Clock3, LoaderCircle, Send } from "lucide-react";
 import { Button, Card, EmptyState, Field, Input, Pill, SectionLabel, fmtDate, fmtMoney } from "@/components/ui";
@@ -16,14 +18,19 @@ type RoomQuote = RoomData["quotes"][number];
  * freight rate receive quotes at all (NFR-07).
  */
 export function Quotes() {
-  const { room } = useRoom();
-  const live = room.quotes.filter((q) => q.status === "open" && !q.expired);
-  const cheapest = live.length > 1 ? Math.min(...live.map((q) => q.amount)) : null;
-  const fastest = live.length > 1 ? Math.min(...live.map((q) => q.transitDays ?? Infinity)) : null;
+  const { room, now } = useRoom();
+  if (!room.can.canSeeQuotes) return null;
+  const quotes = room.quotes.map(q => q.status === "open" && q.validUntil && Date.parse(q.validUntil) <= now ? { ...q, expired: true } : q);
+  const live = quotes.filter(q => q.status === "open" && !q.expired);
+  const bestIds = (metric: "price" | "days") => new Set(compareOffers(live, metric)
+    .flatMap(group => group.rows.filter(row => row.best).map(row => row.id)));
+  const cheapest = bestIds("price");
+  const fastest = bestIds("days");
 
   return (
     <div className="space-y-4">
       <SectionLabel index="08">Freight quotes</SectionLabel>
+      <OfferComparison offers={live.map(q => ({ ...q, id: "quote-" + q.id }))} />
       {room.can.canPostQuote ? <QuoteForm /> : null}
       {room.quotes.length === 0 ? (
         <EmptyState title="No quotes yet">
@@ -31,8 +38,8 @@ export function Quotes() {
         </EmptyState>
       ) : (
         <div className="grid gap-3">
-          {room.quotes.map((q) => (
-            <QuoteCard key={q.id} q={q} cheapest={q.amount === cheapest} fastest={q.transitDays === fastest} />
+          {quotes.map((q) => (
+            <QuoteCard key={q.id} q={q} cheapest={cheapest.has(q.id)} fastest={fastest.has(q.id)} />
           ))}
         </div>
       )}
@@ -56,7 +63,7 @@ function QuoteCard({ q, cheapest, fastest }: { q: RoomQuote; cheapest: boolean; 
     );
 
   return (
-    <Card className={q.status === "accepted" ? "border-ok/40" : undefined}>
+    <Card id={"quote-" + q.id} tabIndex={-1} className={q.status === "accepted" ? "border-ok/40" : undefined}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="break-words font-medium text-ink">{q.provider}</p>

@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Check, Download, FileText, Lock, LoaderCircle, RotateCw, TriangleExclamationPoint, Upload, X } from "lucide-react";
 import { Button, Card, CardTitle, EmptyState, Field, Input, Pill, SectionLabel, Select, cx, fmtMoney } from "@/components/ui";
 import { DOC_LABEL, EXTRACTED_FIELDS, type DocType, type ExtractedFieldKey } from "@/lib/types";
+import { DocumentReadiness } from "./document-readiness";
 import { FieldsReview } from "./fields-review";
 import { FilePreview } from "./document-preview";
 import type { RoomDocument, RoomVersion } from "@/server/room";
@@ -39,24 +40,34 @@ function formatField(key: ExtractedFieldKey, value: string | number, currency: s
 }
 
 /** 02 / Documents: upload, mismatch alerts, and every version with its extracted fields. */
-export function Documents({ workspace = false }: { workspace?: boolean } = {}) {
+type UploadSelection = { defaultType: DocType; setDefaultType: (type: DocType) => void };
+
+export function Documents({ workspace = false, selection }: { workspace?: boolean; selection?: UploadSelection } = {}) {
   const { room } = useRoom();
+  const [defaultType, setDefaultType] = useState<DocType>(room.can.uploadTypes[0] ?? "other");
+  const uploadProps = selection ?? { defaultType, setDefaultType };
   const mismatches = room.issues.filter((i) => i.kind === "document_mismatch" && i.status === "open");
 
   return (
     <div>
+      {!workspace && <SectionLabel index="02">Documents</SectionLabel>}
+      <div className={cx("mb-3", !workspace && "mt-4")}>
+        <DocumentReadiness onOpen={(id, type) => {
+          if (!id) uploadProps.setDefaultType(type);
+          const target = document.getElementById(id ? `room-document-${id}` : "room-document-file");
+          target?.focus({ preventScroll: true });
+          target?.scrollIntoView({ block: "center" });
+        }} />
+      </div>
       {room.shipment.status === "closed" ? (
         <p className="text-sm text-muted">Shipment closed. Documents are read-only.</p>
       ) : workspace ? (
         <div className="mb-4 rounded-2xl border border-rose bg-paper px-3 pt-3">
           <CardTitle>Upload documents</CardTitle>
-          <UploadForm workspace />
+          <UploadForm workspace {...uploadProps} />
         </div>
       ) : (
-        <>
-          <SectionLabel index="02">Documents</SectionLabel>
-          <UploadForm />
-        </>
+        <UploadForm {...uploadProps} />
       )}
 
       {mismatches.length > 0 ? (
@@ -90,10 +101,9 @@ export function Documents({ workspace = false }: { workspace?: boolean } = {}) {
   );
 }
 
-function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
+function UploadForm({ workspace = false, defaultType, setDefaultType }: UploadSelection & { workspace?: boolean }) {
   const { room, refresh } = useRoom();
   // Each role only gets the document types it is responsible for (lib/flows DOC_UPLOADERS).
-  const [defaultType, setDefaultType] = useState<DocType>(room.can.uploadTypes[0] ?? "other");
   const [queue, setQueue] = useState<QueuedFile[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -155,6 +165,7 @@ function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
       </Field>
       <Field label="Files" hint={`PDF, PNG or JPEG, up to 4 MB each, ${MAX_FILES} at a time. Check suggested types before uploading. Repeated types become versions.`}>
         <Input
+          id="room-document-file"
           ref={inputRef}
           type="file"
           multiple

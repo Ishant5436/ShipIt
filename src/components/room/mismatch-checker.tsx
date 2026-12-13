@@ -4,11 +4,12 @@ import { useMemo } from "react";
 import { ArrowUpRight, CircleAlert, CircleCheck } from "lucide-react";
 import { Pill, cx } from "@/components/ui";
 import { checkDocuments, type FieldCheck } from "@/lib/doc-check";
-import { DOC_LABEL } from "@/lib/types";
+import { DOC_LABEL, type DocType } from "@/lib/types";
 import { useRoom } from "./room-context";
+import { DocumentReadiness } from "./document-readiness";
 import { Time } from "./time";
 
-type OpenDocument = (docId?: string) => void;
+type OpenDocument = (docId?: string, type?: DocType) => void;
 
 export function MismatchChecker({ onOpen }: { onOpen: OpenDocument }) {
   const { room } = useRoom();
@@ -43,6 +44,7 @@ export function MismatchChecker({ onOpen }: { onOpen: OpenDocument }) {
           <p className="mt-2 text-xs">Confirm the same field on at least two documents.</p>}
       </div>
 
+      <DocumentReadiness onOpen={onOpen} />
       {excluded.map(doc => (
         <button key={doc.id} onClick={() => onOpen(doc.id)} className="block text-left text-sm font-semibold text-brand underline">
           {doc.versions.find(v => v.version === doc.currentVersion)?.approval.status === "rejected"

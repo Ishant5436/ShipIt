@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ArrowRight, LoaderCircle, Plane, SendHorizontal, Ship, Truck } from "lucide-react";
 import { GuestTools } from "./guest-tools";
 import { useRoomEvents } from "@/components/realtime";
+import { snapshotQuery } from "@/lib/polling";
 import { apiGet, apiPost } from "@/components/room/api";
 import { Time } from "@/components/room/time";
 import { cx } from "@/components/ui";
@@ -28,14 +29,16 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
   const id = initial.shipment.id;
 
   const revision = useRef(initial.revision);
-  const lastFull = useRef(0);
+  const lastFull = useRef(Date.parse(initial.serverNow));
+  const polling = useRef(false);
   const issued = useRef(0);
   const applied = useRef(0);
   const refresh = useCallback(async (poll = false) => {
+    if (poll && polling.current) return;
+    if (poll) polling.current = true;
     const mine = ++issued.current;
     try {
-      const since = poll && Date.now() - lastFull.current < 60_000
-        ? `?since=${encodeURIComponent(revision.current)}` : "";
+      const since = snapshotQuery(poll, revision.current, lastFull.current, Date.now());
       const next = await apiGet<GuestChatData | null>(`/api/shipments/${encodeURIComponent(id)}/chat${since}`);
       if (!next || mine <= applied.current) return;
       applied.current = mine;
@@ -49,6 +52,8 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
       setData(next);
     } catch (err) {
       if ((err as { status?: number }).status === 403) setRemoved(true);
+    } finally {
+      if (poll) polling.current = false;
     }
   }, [id, text]);
 

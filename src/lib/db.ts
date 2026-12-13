@@ -34,16 +34,31 @@ g.__shipitMongo = cache;
 
 export function getDb(): Promise<Db> {
   if (!cache.ready) {
-    cache.client = new MongoClient(env.mongoUri, { serverSelectionTimeoutMS: 5000 });
-    cache.ready = cache.client
+    // Each warm Vercel process owns a pool per server. Limit query sockets
+    // even when many dashboard reads or index commands arrive together.
+    const client = new MongoClient(env.mongoUri, {
+      appName: "ShipIt",
+      maxPoolSize: 5,
+      minPoolSize: 0,
+      maxIdleTimeMS: 30_000,
+      waitQueueTimeoutMS: 10_000,
+      serverSelectionTimeoutMS: 5_000,
+    });
+    cache.client = client;
+    cache.ready = client
       .connect()
       .then(async (c) => {
         const db = c.db(env.mongoDb);
-        await ensureIndexes(db);
+        await initializeIndexes(db);
         return db;
       })
-      .catch((err: unknown) => {
-        cache.ready = null; // allow a retry on the next request
+      .catch(async (err: unknown) => {
+        // A failed index command can leave a fully connected pool behind.
+        await client.close().catch(() => undefined);
+        if (cache.client === client) {
+          cache.client = null;
+          cache.ready = null;
+        }
         throw err;
       });
   }
@@ -51,9 +66,10 @@ export function getDb(): Promise<Db> {
 }
 
 export async function closeDb() {
-  if (cache.client) await cache.client.close();
+  const client = cache.client;
   cache.client = null;
   cache.ready = null;
+  await client?.close();
 }
 
 type Counter = { _id: string; seq: number; documentId?: string };
@@ -109,20 +125,69 @@ export async function ensureUniqueDocumentIndex(db: Db) {
     const code = (err as { code?: number }).code;
     if (code !== 85 && code !== 86) throw err; // 85/86: an index on these keys exists with other options
     const old = (await docs.indexes()).find((i) => i.key.shipmentId === 1 && i.key.type === 1 && Object.keys(i.key).length === 2);
-    if (!old?.name || old.unique) return;
+    if (!old?.name) throw err;
+    if (old.unique) return true;
     await docs.dropIndex(old.name);
     try {
       await docs.createIndex(spec, { unique: true });
     } catch (dupErr) {
-      console.error("documents: unique (shipmentId, type) index not created; duplicates exist", dupErr);
       await docs.createIndex(spec);
+      if ((dupErr as { code?: number }).code !== 11000) throw dupErr;
+      console.error("documents: unique (shipmentId, type) index not created; duplicates exist", dupErr);
+      return false;
+    }
+  }
+  return true;
+}
+
+// Bump when changing the index definitions below. One small read replaces
+// replaying all index commands on every serverless cold start.
+const INDEX_VERSION = "indexes-v1";
+type IndexSetup = { _id: string; owner: string; leaseUntil: Date; ready: boolean };
+
+export async function initializeIndexes(db: Db) {
+  const setup = db.collection<IndexSetup>("schema_migrations");
+  const owner = newId();
+  const key = { _id: INDEX_VERSION };
+  let delay = 100;
+  for (;;) {
+    const current = await setup.findOne(key);
+    if (current?.ready) return;
+    if (current && current.leaseUntil.getTime() > Date.now()) {
+      // Wait for the installer instead of issuing a second batch of commands.
+      await new Promise(resolve => setTimeout(resolve, delay));
+      delay = Math.min(delay * 2, 2_000);
+      continue;
+    }
+    const claim = { ...key, owner, leaseUntil: new Date(Date.now() + 60_000), ready: false };
+    if (current) {
+      const result = await setup.replaceOne({ ...key, owner: current.owner, ready: false }, claim);
+      if (!result.matchedCount) continue;
+    } else {
+      try {
+        await setup.insertOne(claim);
+      } catch (err) {
+        if ((err as { code?: number }).code === 11000) continue;
+        throw err;
+      }
+    }
+    try {
+      const complete = await ensureIndexes(db);
+      // Keep legacy databases usable, but retry on a later start after duplicate cleanup.
+      if (complete) await setup.updateOne({ ...key, owner }, { $set: { ready: true } });
+      else await setup.deleteOne({ ...key, owner });
+      return;
+    } catch (err) {
+      await setup.deleteOne({ ...key, owner, ready: false }).catch(() => undefined);
+      throw err;
     }
   }
 }
 
 async function ensureIndexes(db: Db) {
   const idx = (name: string): Collection => db.collection(name);
-  await Promise.all([
+  const [uniqueDocuments] = await Promise.all([
+    ensureUniqueDocumentIndex(db),
     idx("webhook_queue").createIndex({ destination: 1, nextAttempt: 1 }),
     idx("api_keys").createIndex({ hash: 1 }, { unique: true }),
     idx("quotes").createIndex({ shipmentId: 1 }, { unique: true, partialFilterExpression: { status: "accepted" } }),
@@ -135,7 +200,6 @@ async function ensureIndexes(db: Db) {
     idx("shipment_members").createIndex({ shipmentId: 1, userId: 1 }, { unique: true }),
     idx("shipment_members").createIndex({ userId: 1 }),
     idx("magic_links").createIndex({ tokenHash: 1 }, { unique: true }),
-    ensureUniqueDocumentIndex(db),
     idx("document_versions").createIndex({ shipmentId: 1, version: -1 }),
     idx("document_versions").createIndex({ documentId: 1, version: -1 }),
     idx("milestones").createIndex({ shipmentId: 1, order: 1 }, { unique: true }),
@@ -161,6 +225,7 @@ async function ensureIndexes(db: Db) {
     idx("room_guests").createIndex({ shipmentId: 1, userId: 1 }, { unique: true }),
     idx("room_guests").createIndex({ userId: 1, removedAt: 1 }),
   ]);
+  return uniqueDocuments;
 }
 
 export const newId = () => crypto.randomUUID();

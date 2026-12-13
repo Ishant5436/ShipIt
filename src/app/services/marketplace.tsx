@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { OfferComparison } from "@/components/offer-comparison";
+import { useNow } from "@/components/room/time";
 import { BadgeCheck } from "lucide-react";
 import { apiPost } from "@/components/room/api";
 import { Button, ButtonLink, Card, CardTitle, Field, Input, Pill, Select } from "@/components/ui";
@@ -12,10 +14,11 @@ type Route = Lane & { id: string; code: string };
 type RequestView = NonNullable<ReturnType<typeof requestView>>;
 const serviceKeys = Object.keys(services) as Service[];
 
-export function Marketplace({ role, org, userId, providers, lanes, lane, requests }: {
-  role: Role; org: string; userId: string; providers: Provider[]; lanes: Route[]; lane?: Route; requests: RequestView[];
+export function Marketplace({ serverNow, role, org, userId, providers, lanes, lane, requests }: {
+  serverNow: string; role: Role; org: string; userId: string; providers: Provider[]; lanes: Route[]; lane?: Route; requests: RequestView[];
 }) {
   const router = useRouter();
+  const now = useNow(serverNow);
   const own = providers.find(p => p._id === userId);
   const myService = serviceKeys.find(key => serviceRole[key] === role);
   const [service, setService] = useState<Service>(myService ?? "freight");
@@ -125,14 +128,18 @@ export function Marketplace({ role, org, userId, providers, lanes, lane, request
           {requests.map(r => <Card key={r.id} className="space-y-3 text-sm [overflow-wrap:anywhere]">
             <CardTitle>{services[r.service]} · {r.code}</CardTitle>
             <p className="font-semibold">{r.route}</p><p>{r.brief}</p>
-            {r.bids.map(b => <div key={b.providerId} className="space-y-2 border-t border-rose pt-3">
+            {r.owner && <OfferComparison historical={r.closed} offers={r.bids.flatMap(b =>
+              b.status === "quoted" && b.amount != null && (r.closed || !b.validUntil || b.validUntil.getTime() > now)
+                ? [{ id: `bid-${r.id}-${b.providerId}`, provider: b.org, currency: r.currency, amount: b.amount, transitDays: b.transitDays }]
+                : [])} />}
+            {r.bids.map(b => <div key={b.providerId} id={`bid-${r.id}-${b.providerId}`} tabIndex={-1} className="space-y-2 border-t border-rose pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong>{b.org}</strong>
-                <Pill tone={b.providerId === r.winner ? "green" : "muted"}>{b.providerId === r.winner ? "Accepted" : r.closed ? "Closed" : b.status}</Pill>
+                <Pill tone={b.providerId === r.winner ? "green" : "muted"}>{b.providerId === r.winner ? "Accepted" : r.closed ? "Closed" : b.validUntil && b.validUntil.getTime() <= now ? "Expired" : b.status}</Pill>
               </div>
               {b.amount != null && <p>{r.currency} {b.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} · {b.note}</p>}
-              {b.transitDays && b.validUntil && <p>{b.transitDays} days transit · Valid until {new Date(b.validUntil).toLocaleDateString("en-GB")}</p>}
-              {!r.closed && r.owner && b.status === "quoted" && <Button disabled={busy} onClick={() => void submit("award", { id: r.id, providerId: b.providerId })}>Accept offer and add partner</Button>}
+              {b.transitDays && b.validUntil && <p>{b.transitDays} days transit · Valid until {b.validUntil.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })} IST</p>}
+              {!r.closed && r.owner && b.status === "quoted" && (!b.validUntil || b.validUntil.getTime() > now) && <Button disabled={busy} onClick={() => void submit("award", { id: r.id, providerId: b.providerId })}>Accept offer and add partner</Button>}
               {!r.closed && !r.owner && b.status === "invited" && <form className="grid gap-3" onSubmit={e => {
                 e.preventDefault();
                 const data = new FormData(e.currentTarget);

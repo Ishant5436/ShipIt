@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Plane, Ship, TriangleAlert, Truck } from "lucide-react";
 import { Pill, cx, fmtDate } from "@/components/ui";
-import { MILESTONES } from "@/lib/types";
 import type { ShipmentRow } from "./data";
 import { MODE_LABEL, relativeTime } from "./format";
 import { ShipmentOpenStatus } from "./shipment-open-status";
@@ -19,8 +18,8 @@ export function ShipmentCard({ row, now }: { row: ShipmentRow; now: Date }) {
   const shipment = row.shipment;
   const ModeIcon = MODE_ICON[shipment.mode];
   const health = HEALTH[shipment.health.band];
-  const total = MILESTONES.length;
-  const milestones = Array.from({ length: total }, (_, index) => row.milestones[index] === true);
+  const milestones = row.milestones;
+  const total = milestones.length;
   const done = milestones.filter(Boolean).length;
   const cutoffPassed = shipment.cutoff.getTime() < now.getTime();
   const showAction = shipment.health.band !== "green" && Boolean(shipment.health.suggestedAction);

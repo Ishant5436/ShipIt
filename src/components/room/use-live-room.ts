@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useRoomEvents } from "@/components/realtime";
+import { snapshotQuery } from "@/lib/polling";
 import type { RoomData } from "@/server/room";
 import { ApiError, apiGet } from "./api";
 import { useNow } from "./time";
@@ -19,7 +20,7 @@ export function useLiveRoom(initial: RoomData) {
   const applied = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const lastFull = useRef(0);
+  const lastFull = useRef(Date.parse(initial.serverNow));
   const revision = useRef(initial.revision);
   const polling = useRef(false);
 
@@ -29,8 +30,7 @@ export function useLiveRoom(initial: RoomData) {
     const mine = ++issued.current;
     try {
       // Fetch a complete snapshot periodically for time-based controls and missed events.
-      const since = poll && Date.now() - lastFull.current < 60_000
-        ? `?since=${encodeURIComponent(revision.current)}` : "";
+      const since = snapshotQuery(poll, revision.current, lastFull.current, Date.now());
       const next = await apiGet<RoomData | null>(`/api/shipments/${shipmentId}${since}`);
       if (!next) return; // Unchanged (204). Keep memoized documents and comparisons.
       if (mine > applied.current) {

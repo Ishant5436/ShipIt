@@ -38,7 +38,7 @@ describe("unique (shipmentId, type) index on documents", () => {
   it("keeps the app running on a plain index when old duplicates block it", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { db, docs } = fakeDb({ conflict: true, duplicates: true });
-    await expect(ensureUniqueDocumentIndex(db)).resolves.toBeUndefined();
+    await expect(ensureUniqueDocumentIndex(db)).resolves.toBe(false);
     expect(docs.createIndex).toHaveBeenLastCalledWith({ shipmentId: 1, type: 1 });
     expect(log).toHaveBeenCalledOnce();
   });

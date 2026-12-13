@@ -31,7 +31,7 @@ are set (see `.env.example`):
 | Database | local `mongod` | MongoDB Atlas (`MONGODB_URI`) |
 | Sign-in | email + password (scrypt) | Supabase Auth |
 | File storage | MongoDB GridFS, with legacy disk reads | Supabase Storage (private bucket) or GridFS |
-| Realtime | in-process events + SSE | Supabase Realtime Broadcast |
+| Realtime | in-process events + SSE | Supabase Realtime Broadcast or foreground polling |
 | Email | outbox at `/dev/outbox` | Resend |
 | AI agents | rules | Gemini API (`GEMINI_API_KEY`, optional `GEMINI_MODEL`) or Anthropic API (`ANTHROPIC_API_KEY` + `ANTHROPIC_MODEL`) |
 | Map tiles | OpenStreetMap | `NEXT_PUBLIC_MAP_TILE_URL` |
@@ -47,6 +47,19 @@ The default model is Gemini 3.5 Flash-Lite. Set `GEMINI_MODEL` to use another
 supported model. Without a key, chat can still answer greetings and common
 shipment questions using the room data. Enabling a hosted model sends agent
 inputs to that provider, including PDFs or images submitted for document extraction.
+
+## MongoDB on Vercel
+
+Each server process shares one MongoDB client. Each server pool allows five
+application connections and retires idle sockets after 30 seconds. Atlas
+also counts monitoring connections and other processes. Look for the client
+name `ShipIt` when comparing connection counts with application traffic.
+
+On first use, one process initializes the indexes. Later processes read
+the completion record in `schema_migrations`. Bump `INDEX_VERSION` in
+`src/lib/db.ts` when changing index definitions or to reapply them after
+an incomplete database restore. A failed setup can retry on the next start.
+An interrupted setup can be reclaimed after 60 seconds.
 
 ## Demo data
 

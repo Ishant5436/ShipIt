@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ArrowRight, ArrowUpRight, Clock3, ClipboardList, Files, History, LayoutGrid, Route, ScanSearch, Users, X } from "lucide-react";
 import { Activity } from "@/components/room/activity";
 import { AskBox } from "@/components/room/chat";
@@ -14,7 +14,7 @@ import { TasksPanel } from "@/components/room/tasks";
 import { Timeline } from "@/components/room/timeline";
 import { cx } from "@/components/ui";
 import type { FlowSection } from "@/lib/flows";
-import { ROLE_LABEL } from "@/lib/types";
+import { ROLE_LABEL, type DocType } from "@/lib/types";
 
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
@@ -46,6 +46,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
   onClose: () => void;
 }) {
   const { room, now } = useRoom();
+  const [uploadType, setUploadType] = useState<DocType>(room.can.uploadTypes[0] ?? "other");
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (expanded && closeButton.current?.getClientRects().length) closeButton.current.focus();
@@ -80,11 +81,12 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
     else closeButton.current?.focus();
   }
 
-  function openDocument(docId?: string) {
+  function openDocument(docId?: string, type?: DocType) {
+    if (type && !docId) setUploadType(type);
     focusTab("documents");
     requestAnimationFrame(() => {
       const panel = document.getElementById(id + "-panel-documents");
-      const target = docId ? document.getElementById(`room-document-${docId}`) : null;
+      const target = docId ? document.getElementById(`room-document-${docId}`) : type ? document.getElementById("room-document-file") : null;
       if (!panel || panel.hidden) return;
       if (target) {
         target.focus({ preventScroll: true });
@@ -124,7 +126,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
 
   const panels = {
     overview: <WorkspaceOverview onSelect={focusTab} />,
-    documents: <Documents workspace />,
+    documents: <Documents workspace selection={{ defaultType: uploadType, setDefaultType: setUploadType }} />,
     checks: (
       <div className="space-y-6">
         {active === "checks" && <MismatchChecker onOpen={openDocument} />}

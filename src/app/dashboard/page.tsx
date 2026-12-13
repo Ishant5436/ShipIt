@@ -11,6 +11,8 @@ import { listShipmentsFor } from "./data";
 import { ROLE_SHORT, greeting } from "./format";
 import { Inbox } from "./inbox";
 import { LiveRefresh } from "./live-refresh";
+import { reportingDate } from "@/lib/analytics";
+import { ShipmentInsights } from "./shipment-insights";
 import { ShipmentCard } from "./shipment-card";
 import { SignOutButton } from "./sign-out-button";
 import { brandFonts } from "@/components/brand-fonts";
@@ -136,7 +138,7 @@ async function DashboardBody() {
 
         <dl aria-label="Shipment status summary" className="mt-6 grid max-w-[34rem] grid-cols-3 gap-1.5 min-[375px]:gap-2.5 sm:mt-7 sm:gap-3">
           <Stat label="Active shipments" value={active.length} icon={Container} />
-          <Stat label="At risk" value={atRisk} icon={TriangleAlert} alert />
+          <Stat label="At risk or critical" value={atRisk} icon={TriangleAlert} alert />
           <Stat label="Open issues" value={openIssues} icon={CircleAlert} alert />
         </dl>
         {rows.length > 0 ? (
@@ -146,25 +148,20 @@ async function DashboardBody() {
         ) : null}
       </section>
 
-      <div className="mt-7 grid min-w-0 items-start gap-8 sm:mt-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)] xl:gap-9">
-        <Inbox items={inbox} />
-        <section id="dashboard-shipments" className="min-w-0 scroll-mt-20" aria-labelledby="dashboard-shipments-title">
-          <h2 id="dashboard-shipments-title" className="mb-4 font-display text-[2rem] leading-none text-[#102f3d]">All <em className="text-[2.25rem] text-[#287f8e]">shipments</em></h2>
-          {rows.length === 0 ? (
-            <EmptyState title="No shipments yet">
-              {canCreate
-                ? "Create your first shipment to open a shared room for your partners."
-                : "You will see a shipment here once an exporter adds you to one."}
-            </EmptyState>
-          ) : (
-            <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              {rows.map((row) => (
-                <ShipmentCard key={row.shipment._id} row={row} now={now} />
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+      <ShipmentInsights
+        today={reportingDate(now)}
+        items={rows.map(row => ({
+          id: row.shipment._id,
+          created: reportingDate(row.shipment.createdAt),
+          status: row.shipment.status === "closed" ? "closed" : row.shipment.health.band,
+          card: <ShipmentCard row={row} now={now} />,
+        }))}
+        inbox={<Inbox items={inbox} />}
+        empty={<EmptyState title="No shipments yet">
+          {canCreate ? "Create your first shipment to open a shared room for your partners."
+            : "You will see a shipment here once an exporter adds you to one."}
+        </EmptyState>}
+      />
     </Shell>
   );
 }

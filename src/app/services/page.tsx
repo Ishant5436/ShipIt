@@ -38,7 +38,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
       <LiveRefresh />
       <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
         <Display>Service partners</Display>
-        <Marketplace key={lane?.id} role={user.role} org={user.org} userId={user._id} providers={providers}
+        <Marketplace serverNow={new Date().toISOString()} key={lane?.id} role={user.role} org={user.org} userId={user._id} providers={providers}
           lanes={lanes} lane={lane} requests={requests.flatMap(r => requestView(r, user._id, !active.has(r.shipmentId) || (r.service === "freight" && !pricing.has(r.shipmentId))) ?? [])} />
       </main>
     </>

@@ -15,6 +15,15 @@ export function Timeline({ workspace = false }: { workspace?: boolean } = {}) {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [noteOpen, setNoteOpen] = useState<string | null>(null);
 
+  const completed = room.milestones.filter(m => m.status === "done").length;
+  const steps = room.milestones.map(m => {
+    const pending = m.status === "pending";
+    const lateTask = pending ? room.tasks.find(t => t.status === "open" && t.milestoneKey === m.key &&
+      t.dueAt !== null && Date.parse(t.dueAt) < now) : undefined;
+    const overdue = pending && ((m.dueAt !== null && Date.parse(m.dueAt) < now) || !!lateTask);
+    return { milestone: m, lateTask, overdue };
+  });
+  const overdueCount = steps.filter(step => step.overdue).length;
   const nextKey = room.milestones.find((m) => m.status === "pending")?.key ?? null;
   const allowed = new Set(room.can.milestoneKeys);
 
@@ -31,8 +40,32 @@ export function Timeline({ workspace = false }: { workspace?: boolean } = {}) {
     <div>
       {workspace ? null : <SectionLabel index="01">Timeline</SectionLabel>}
       <Card className={workspace ? "p-3 sm:p-3" : "mt-4 p-4 sm:p-5"}>
+        {steps.length > 0 && <div className="mb-5 border-b border-rose pb-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold">Milestone progress</h3>
+            <span className="text-xs tabular-nums">{completed} of {steps.length} complete</span>
+          </div>
+          <div className="flex gap-1 py-2">
+            {steps.map(({ milestone: m, overdue }, i) => {
+              const done = m.status === "done";
+              const label = m.label + " · " + (done ? "Complete" : overdue ? "Overdue" : m.key === nextKey ? "Next" : "Pending");
+              return <button key={m.key} type="button" title={label} aria-label={label}
+                onClick={() => {
+                  const row = document.getElementById("milestone-" + m.key);
+                  row?.focus({ preventScroll: true });
+                  row?.scrollIntoView({ block: "center" });
+                }}
+                className={cx("grid min-h-9 flex-1 place-items-center rounded-lg text-xs font-semibold hover:brightness-90",
+                  done ? "bg-teal text-white" : overdue ? "bg-danger text-white" : m.key === nextKey ? "border-2 border-brand" : "bg-cream")}>
+                {done ? <Check className="size-4" aria-hidden /> : i + 1}
+              </button>;
+            })}
+          </div>
+          <p className="text-xs text-muted">{overdueCount > 0 && <strong className="text-danger">{overdueCount} overdue · </strong>}
+            Select a step to see its details.</p>
+        </div>}
         <ol>
-          {room.milestones.map((m, i) => {
+          {steps.map(({ milestone: m, overdue, lateTask }, i) => {
             const done = m.status === "done";
             const isNext = m.key === nextKey;
             const canMark = !done && allowed.has(m.key);
@@ -40,13 +73,8 @@ export function Timeline({ workspace = false }: { workspace?: boolean } = {}) {
             const ownerNames = isNext ? room.members.filter((member) => member.role === m.ownerRole).map((member) => member.name) : [];
             const last = i === room.milestones.length - 1;
             const busy = action.pending === m.key;
-            // Overdue when its own due time has passed, or a task that leads to it is overdue.
-            const lateTask = done
-              ? undefined
-              : room.tasks.find((t) => t.status === "open" && t.milestoneKey === m.key && t.dueAt !== null && Date.parse(t.dueAt) < now);
-            const overdue = !done && ((m.dueAt !== null && Date.parse(m.dueAt) < now) || lateTask !== undefined);
             return (
-              <li key={m.key} className={cx("relative flex gap-3 last:pb-0", workspace ? "pb-4" : "pb-6")}>
+              <li key={m.key} id={"milestone-" + m.key} tabIndex={-1} className={cx("relative flex gap-3 last:pb-0", workspace ? "pb-4" : "pb-6")}>
                 {!last ? <span aria-hidden className={cx("absolute bottom-0 left-4 top-9 w-px -translate-x-1/2", done ? "bg-ok/50" : "bg-rose")} /> : null}
                 <span
                   aria-hidden

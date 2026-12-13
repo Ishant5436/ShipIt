@@ -63,6 +63,7 @@ export type InboxItem = NextAction & { shipmentId: string; code: string; title_:
  * across their active shipments, urgent first. "wait" entries are dropped.
  */
 export async function inboxFor(rows: Array<{ id: string; code: string; title: string; role: Role }>, viewerId: string): Promise<InboxItem[]> {
+  if (!rows.length) return [];
   const facts = await loadFlowFacts(rows.map((r) => r.id));
   // NFR-07: action text can quote issue titles; scrub per the viewer's role on each shipment.
   const c = await cols();

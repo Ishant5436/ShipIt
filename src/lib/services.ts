@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Shipment } from "./types";
+import type { Role, Shipment } from "./types";
 
 export const providerRoles = ["forwarder", "shipping_line", "cha", "transporter", "warehouse"] as const;
 export type ProviderRole = typeof providerRoles[number];
@@ -17,13 +17,25 @@ export const serviceRole: Record<Service, ProviderRole> = {
 
 const service = z.enum(Object.keys(services) as Service[]);
 const profile = z.object({
-  coverage: z.string().trim().min(2).max(200),
-  specialties: z.string().trim().min(2).max(240),
-  modes: z.array(z.enum(["sea", "air", "road"])).min(1).max(3),
+  coverage: z.string().trim().min(2, "Enter the cities or ports you serve.").max(200),
+  specialties: z.string().trim().min(2, "Enter your cargo or specialties.").max(240),
+  modes: z.array(z.enum(["sea", "air", "road"])).min(1, "Choose at least one transport mode.").max(3),
 });
 export type Provider = z.infer<typeof profile> & {
   _id: string; role: ProviderRole; org: string; verified: boolean;
+  revision?: string;
+  revoked?: boolean;
 };
+
+export function listingStatus(provider: Provider) {
+  return provider.verified ? "Verified" : provider.revoked ? "Verification revoked" : "Pending review";
+}
+
+export function modeError(role: Role, modes: Provider["modes"]) {
+  if (!modes.length) return "Choose at least one transport mode.";
+  if (role === "shipping_line" && !modes.includes("sea")) return "Shipping lines must include sea transport.";
+  if (role === "transporter" && !modes.includes("road")) return "Inland transporters must include road transport.";
+}
 export type Bid = {
   providerId: string; org: string; status: "invited" | "quoted" | "declined";
   amount?: number; note?: string; transitDays?: number; validUntil?: Date;
@@ -40,7 +52,7 @@ const request = z.object({
 export const ServiceAction = z.discriminatedUnion("action", [
   profile.extend({ action: z.literal("list") }),
   z.object({ action: z.literal("unlist") }),
-  z.object({ action: z.literal("verify"), providerId: z.string(), verified: z.boolean() }),
+  z.object({ action: z.literal("verify"), providerId: z.string(), verified: z.boolean(), revision: z.string().min(1).optional() }),
   request.extend({ action: z.literal("match"), brief: z.string().trim().max(1000).optional() }),
   request.extend({ action: z.literal("request"), brief: z.string().trim().min(3).max(1000),
     providers: z.array(z.string().min(1)).min(1).max(10) }),

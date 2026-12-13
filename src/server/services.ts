@@ -6,7 +6,7 @@ import { cols, newId } from "@/lib/db";
 import { userChannel } from "@/lib/notify";
 import { acceptServiceFreight, bookingOpen, dispatch, userActor } from "@/lib/ops";
 import { publish } from "@/lib/realtime";
-import { providerRoles, rankProviders, serviceRole, services, type Provider, type ProviderRole, type ServiceAction, type ServiceRequest } from "@/lib/services";
+import { modeError, providerRoles, rankProviders, serviceRole, services, type Provider, type ProviderRole, type ServiceAction, type ServiceRequest } from "@/lib/services";
 import type { User } from "@/lib/types";
 
 export async function directory(shipmentId?: string) {
@@ -30,12 +30,12 @@ export async function directory(shipmentId?: string) {
   return eligible;
 }
 
-async function alertUsers(ids: string[], title: string, body: string) {
+async function alertUsers(ids: string[], title: string, body: string, href = "/services#requests") {
   const c = await cols();
   try {
     const alerts = ids.map(userId => ({
       _id: newId(), userId, shipmentId: null, kind: "service" as const, title, body,
-      href: "/services#requests", readAt: null, createdAt: new Date(),
+      href, readAt: null, createdAt: new Date(),
     }));
     await c.notifications.insertMany(alerts);
     await Promise.all(alerts.map(a => publish(userChannel(a.userId), "notification", a._id)));
@@ -51,10 +51,19 @@ export async function handleService(user: User, input: Action) {
   if (input.action === "list") {
     const role = providerRoles.find(r => r === user.role);
     if (!role) throw new HttpError(403, "Only providers can list a service");
-    const { modes, coverage, specialties } = input;
-    const profile: Provider = { _id: user._id, org: user.org, role, modes, coverage, specialties, verified: false };
+    const { coverage, specialties } = input;
+    const modes = [...new Set(input.modes)].sort();
+    const invalid = modeError(role, modes);
+    if (invalid) throw new HttpError(400, invalid);
+    const org = user.org.trim() || user.name;
+    const current = await c.providers.findOne({ _id: user._id });
+    if (current && current.org === org && current.role === role && current.coverage === coverage &&
+        current.specialties === specialties && [...current.modes].sort().join() === modes.join()) {
+      return { message: "Listing unchanged. Your verification status is unchanged." };
+    }
+    const profile: Provider = { _id: user._id, org, role, modes, coverage, specialties, verified: false, revision: newId() };
     await c.providers.replaceOne({ _id: user._id }, profile, { upsert: true });
-    return { message: "Profile published for review." };
+    return { message: "Listing published. An admin can now verify it." };
   }
   if (input.action === "unlist") {
     await c.providers.deleteOne({ _id: user._id });
@@ -62,10 +71,20 @@ export async function handleService(user: User, input: Action) {
   }
   if (input.action === "verify") {
     if (user.role !== "admin") throw new HttpError(403, "Admin verification required");
-    const result = await c.providers.updateOne({ _id: input.providerId }, { $set: { verified: input.verified } });
-    if (!result.matchedCount) throw new HttpError(404, "Provider no longer listed");
-    await audit(null, actor, "provider.verification", { providerId: input.providerId, verified: input.verified });
-    return { message: "Verification updated." };
+    // Older listings have no revision. A review of one must never approve a replacement.
+    const result = await c.providers.updateOne({
+      _id: input.providerId, revision: input.revision ?? { $exists: false }, verified: !input.verified,
+    }, { $set: { verified: input.verified, revoked: !input.verified } });
+    if (!result.matchedCount) {
+      if (!await c.providers.findOne({ _id: input.providerId }, { projection: { _id: 1 } })) {
+        throw new HttpError(404, "Provider no longer listed.");
+      }
+      throw new HttpError(409, "The listing changed. Review the latest details before trying again.");
+    }
+    await audit(null, actor, "provider.verification", { providerId: input.providerId, verified: input.verified, revision: input.revision ?? null });
+    const message = input.verified ? "Listing verified" : "Verification revoked";
+    await alertUsers([input.providerId], message, "An administrator updated your service listing.", "/services#my-listing");
+    return { message };
   }
   if (input.action === "match" || input.action === "request") {
     const { shipmentId, service } = input;

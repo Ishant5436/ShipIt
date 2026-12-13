@@ -24,6 +24,60 @@ afterAll(async () => {
   await db.closeDb();
 });
 
+it("keeps verification on unchanged saves and requires a fresh review after editing", async ctx => {
+  if (!online) ctx.skip();
+  const { handleService, directory } = await import("@/server/services");
+  const { listingStatus, rankProviders } = await import("@/lib/services");
+  const c = await db.cols();
+  const provider: User = { ...exporter, _id: db.newId(), role: "warehouse", org: "Fresh Storage" };
+  const admin: User = { ...exporter, _id: db.newId(), role: "admin" };
+  const profile = { action: "list" as const, coverage: "Mundra", specialties: "Cold storage", modes: ["road" as const, "sea" as const] };
+  const listing = async () => (await c.providers.findOne({ _id: provider._id }))!;
+  const verified = async () => rankProviders(await directory(), "storage", undefined, { verified: true }).some(p => p._id === provider._id);
+  await handleService(provider, profile);
+  const revision = (await listing()).revision;
+  const approve = { action: "verify" as const, providerId: provider._id, verified: true, revision };
+  expect(revision).toBeTruthy();
+  expect(listingStatus(await listing())).toBe("Pending review");
+  await expect(handleService(provider, approve)).rejects.toMatchObject({ status: 403 });
+  await expect(handleService(exporter, approve)).rejects.toMatchObject({ status: 403 });
+  await handleService(admin, approve);
+  await handleService(provider, { ...profile, modes: ["sea", "road"] });
+  expect(await listing()).toMatchObject({ verified: true, revision });
+  expect(await verified()).toBe(true);
+  await handleService(admin, { ...approve, verified: false });
+  expect(listingStatus(await listing())).toBe("Verification revoked");
+  expect(await verified()).toBe(false);
+  expect(await c.notifications.countDocuments({ userId: provider._id, href: "/services#my-listing" })).toBe(2);
+  await handleService(admin, approve);
+  await handleService(provider, { ...profile, coverage: "Mumbai" });
+  expect(listingStatus(await listing())).toBe("Pending review");
+  await expect(handleService(admin, approve)).rejects.toMatchObject({ status: 409 });
+  await expect(handleService(admin, { ...approve, revision: undefined })).rejects.toMatchObject({ status: 409 });
+  expect(await verified()).toBe(false);
+  await handleService(admin, { ...approve, revision: (await listing()).revision });
+  expect(await verified()).toBe(true);
+  await handleService(provider, { action: "unlist" });
+  await expect(handleService(admin, approve)).rejects.toMatchObject({ status: 404 });
+  expect(await listing()).toBeNull();
+});
+
+it("accepts a legacy review only while the original listing still exists", async ctx => {
+  if (!online) ctx.skip();
+  const { handleService } = await import("@/server/services");
+  const c = await db.cols();
+  const admin: User = { ...exporter, _id: db.newId(), role: "admin" };
+  const provider: User = { ...exporter, _id: db.newId(), role: "shipping_line" };
+  const fields = { coverage: "Dubai", specialties: "Cargo", modes: ["sea" as const] };
+  await c.providers.insertOne({ ...fields, _id: provider._id, role: "shipping_line", org: provider.org, verified: false });
+  const approve = { action: "verify" as const, providerId: provider._id, verified: true };
+  await handleService(admin, approve);
+  await handleService(provider, { action: "unlist" });
+  await handleService(provider, { action: "list", ...fields });
+  await expect(handleService(admin, approve)).rejects.toMatchObject({ status: 409 });
+  await expect(handleService(provider, { action: "list", ...fields, modes: ["air"] })).rejects.toMatchObject({ status: 400 });
+});
+
 it("awards one bid under contention and lets only the assigned partner acknowledge once", async (ctx) => {
   if (!online) ctx.skip();
   const { handleService } = await import("@/server/services");

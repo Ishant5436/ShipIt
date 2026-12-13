@@ -8,7 +8,7 @@ import { BadgeCheck } from "lucide-react";
 import { apiPost } from "@/components/room/api";
 import { Button, ButtonLink, Card, CardTitle, Field, Input, Pill, Select } from "@/components/ui";
 import Link from "next/link";
-import { finalBid, inboxCounts, inboxOrder, listingStatus, modeError, rankProviders, services, serviceRole, type Bid, type Service, type Provider, type Lane, type RequestView as BaseView } from "@/lib/services";
+import { emptyDirectoryReason, finalBid, inboxCounts, inboxOrder, listingStatus, modeError, rankProviders, services, serviceRole, type Bid, type Service, type Provider, type Lane, type RequestView as BaseView } from "@/lib/services";
 import { ROLE_LABEL, type Role } from "@/lib/types";
 import { VerificationButton } from "../admin/provider-reviews";
 
@@ -60,7 +60,8 @@ export function Marketplace({ serverNow, role, org, userId, providers, lanes, la
   const [recommended, setRecommended] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [brief, setBrief] = useState("");
-  const shown = rankProviders(lane ? providers.filter(p => p._id !== userId) : providers, service, lane, { query, verified });
+  const candidates = lane ? providers.filter(p => p._id !== userId) : providers;
+  const shown = rankProviders(candidates, service, lane, { query, verified });
   const recipients = shown.filter(p => chosen.includes(p._id));
   const [revising, setRevising] = useState("");
   const [inviting, setInviting] = useState<Record<string, string[]>>({});
@@ -157,7 +158,8 @@ export function Marketplace({ serverNow, role, org, userId, providers, lanes, la
             {lane && shown.length > 0 && <Button variant="secondary" disabled={busy} onClick={() => void submit("match", { shipmentId: lane.id, service, verified, query, brief })}>Recommend a partner</Button>}
           </div>
           {!shown.length && <p className="rounded-xl bg-cream p-4 text-sm text-muted">
-            {myService === service ? "No providers match these filters. Your listing status is shown above." : "No matching providers. Try another service or change your filters."}
+            {emptyDirectoryReason(candidates, service, lane) ?? "No listed partners match your search or the Verified only filter. Clear them to see everyone."}
+            {myService === service && " Your own listing status is shown above."}
           </p>}
           {shown.map(p => <div key={p._id} className="space-y-2 rounded-xl border border-rose p-4 text-sm [overflow-wrap:anywhere]">
             <label className="flex flex-wrap items-center gap-2 font-semibold">

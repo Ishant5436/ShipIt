@@ -45,13 +45,13 @@ export function Conversation({ initial }: { initial: RoomData }) {
     <RoomProvider value={value}>
       <section aria-labelledby="conversation-title" className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="shipit-chat-banner shrink-0">
-          <div className="shipit-chat-arrival flex min-h-[4.85rem] items-center gap-3 px-4 py-3 sm:gap-4 sm:px-6">
+          <div className="shipit-chat-arrival flex min-h-[3.5rem] items-center gap-3 px-4 py-2 sm:gap-4 sm:px-6 lg:min-h-[4.85rem] lg:py-3">
             <div className="shipit-chat-avatar shipit-chat-banner-avatar" aria-hidden>
               <TransportIcon className="size-5" strokeWidth={1.75} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <h1 id="conversation-title" className="max-w-full truncate text-base leading-tight font-bold sm:text-lg">
+              <div className="flex min-w-0 items-center gap-x-2.5 gap-y-1 lg:flex-wrap">
+                <h1 id="conversation-title" className="min-w-0 max-w-full truncate text-base leading-tight font-bold sm:text-lg">
                   {shipment.title}
                 </h1>
                 <span className="shipit-chat-health" data-health={health}>{HEALTH_LABEL[health]}</span>

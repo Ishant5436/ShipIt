@@ -69,9 +69,9 @@ export default async function ChatPage({
       </header>
       <main className="mx-auto flex min-h-0 w-full max-w-[100rem] min-w-0 flex-1 flex-col lg:grid lg:min-h-0 lg:grid-cols-[minmax(14rem,17.75rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         <aside className="shipit-chat-inbox flex min-w-0 shrink-0 flex-col lg:min-h-0" aria-labelledby="conversations-title">
-          <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2 sm:px-6 lg:px-5 lg:pt-6 lg:pb-5">
+          <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-2 pb-1.5 sm:px-6 lg:px-5 lg:pt-6 lg:pb-5">
             <div className="min-w-0">
-              <h2 id="conversations-title" className="whitespace-nowrap font-display text-[1.5rem] leading-none text-[#102f3d] lg:text-[1.2rem]">Conversations</h2>
+              <h2 id="conversations-title" className="whitespace-nowrap font-display text-[1.25rem] leading-none text-[#102f3d] lg:text-[1.2rem]">Conversations</h2>
               <p className="mt-1.5 hidden text-xs text-[#50676f] lg:block">{total} {total === 1 ? "conversation" : "conversations"}</p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -90,7 +90,7 @@ export default async function ChatPage({
           </div>
           {total > 0 ? (
             <nav aria-label="Shipment conversations" className="min-w-0 overflow-x-auto [scrollbar-color:#9db4cb_transparent] lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain">
-              <ul className="flex min-w-0 gap-2 px-4 pb-3 sm:px-6 lg:flex-col lg:gap-1.5 lg:px-3 lg:pb-5">
+              <ul className="flex min-w-0 gap-2 px-4 pb-2 sm:px-6 lg:flex-col lg:gap-1.5 lg:px-3 lg:pb-5">
                 {rows.map((row) => (
                   <ConversationLink key={row.shipment._id} row={row} selected={row.shipment._id === room?.shipment.id} />
                 ))}
@@ -171,7 +171,7 @@ function ConversationLink({ row, selected }: { row: ShipmentRow; selected: boole
         aria-current={selected ? "page" : undefined}
         prefetch={false}
         scroll={false}
-        className="shipit-chat-link relative flex min-h-[4.5rem] w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left sm:gap-3"
+        className="shipit-chat-link relative flex min-h-[3.75rem] w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left sm:gap-3 lg:min-h-[4.5rem] lg:py-2"
       >
         <span aria-hidden className="shipit-chat-avatar shipit-chat-avatar-list relative" data-mode={shipment.mode}>
           <TransportIcon className="size-4" strokeWidth={1.75} />
@@ -184,7 +184,7 @@ function ConversationLink({ row, selected }: { row: ShipmentRow; selected: boole
             <span className="truncate">{destination}</span>
           </span>
           <span className="mt-1 flex min-w-0 items-center gap-2 text-[11px] text-[#50676f]">
-            <span className="truncate font-mono tracking-wide">{shipment.code}</span>
+            <span className="hidden truncate font-mono tracking-wide lg:inline">{shipment.code}</span>
             {shipment.status === "closed" ? <span className="shrink-0">Closed</span> : null}
             {openIssues > 0 ? (
               <span title={`${openIssues} open ${openIssues === 1 ? "issue" : "issues"}`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#faead6] px-1.5 py-1 text-[11px] font-semibold leading-none text-[#764718]">
@@ -211,7 +211,7 @@ function GuestConversationLink({ shipment, selected }: { shipment: Shipment; sel
         aria-current={selected ? "page" : undefined}
         prefetch={false}
         scroll={false}
-        className="shipit-chat-link relative flex min-h-[4.5rem] w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left sm:gap-3"
+        className="shipit-chat-link relative flex min-h-[3.75rem] w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left sm:gap-3 lg:min-h-[4.5rem] lg:py-2"
       >
         <span aria-hidden className="shipit-chat-avatar shipit-chat-avatar-list relative" data-mode={shipment.mode}>
           <TransportIcon className="size-4" strokeWidth={1.75} />

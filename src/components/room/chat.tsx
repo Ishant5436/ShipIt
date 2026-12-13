@@ -284,7 +284,7 @@ function Composer({ workspace, onDocuments }: {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={workspace ? "Message shipment partners" : "Write to the room"}
+            placeholder={workspace ? "Message partners" : "Write to the room"}
             className={cx(
               "max-h-32 min-h-11 min-w-0 flex-1 resize-none",
               workspace && "border-none! bg-transparent! py-2.5 text-base! focus:ring-0! sm:text-sm! [field-sizing:content]",

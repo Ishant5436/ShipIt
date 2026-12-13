@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { canonicalPlaces } from "./places";
 import type { Role, Shipment } from "./types";
 
 export const providerRoles = ["forwarder", "shipping_line", "cha", "transporter", "warehouse"] as const;
@@ -72,19 +73,26 @@ export const ServiceAction = z.discriminatedUnion("action", [
 
 export type Lane = Pick<Shipment, "origin" | "destination" | "cargo" | "mode">;
 function overlaps(a: string, b: string) {
-  const words = (s: string) => s.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? [];
+  const words = (s: string) => canonicalPlaces(s).match(/[\p{L}\d]{3,}/gu) ?? [];
   const set = new Set(words(b));
   return words(a).some((word) => set.has(word));
+}
+
+/** Plain text match, or a match once place aliases are resolved ("Bom" finds "Mumbai"). */
+function searchable(p: Provider, query: string, place: string) {
+  const text = [p.org, p.coverage, p.specialties].join(" ").toLowerCase();
+  return text.includes(query) || canonicalPlaces(text).includes(place);
 }
 
 export function rankProviders(providers: Provider[], service: Service, lane?: Lane,
   filters: { verified?: boolean; query?: string } = {}) {
   const query = filters.query?.trim().toLowerCase() ?? "";
+  const place = canonicalPlaces(query);
   return providers.filter(p => p.role === serviceRole[service] &&
     (!filters.verified || p.verified) &&
     (!lane || ((service !== "ocean" || lane.mode === "sea") &&
       (!p.modes.length || p.modes.includes(service === "transport" ? "road" : lane.mode)))) &&
-    [p.org, p.coverage, p.specialties].join(" ").toLowerCase().includes(query)
+    searchable(p, query, place)
   ).map(p => {
     const reasons: string[] = [];
     let score = 0;
@@ -98,6 +106,22 @@ export function rankProviders(providers: Provider[], service: Service, lane?: La
     if (p.verified) score++;
     return { ...p, reasons, score };
   }).sort((a, b) => b.score - a.score || a.org.localeCompare(b.org));
+}
+
+/**
+ * Why the directory shows nobody, when it is not the search or Verified filter:
+ * no partner offers this service yet, or none of them serves the shipment's mode.
+ * Returns null when listings exist and only the filters hide them.
+ */
+export function emptyDirectoryReason(providers: Provider[], service: Service, lane?: Lane) {
+  const name = services[service].toLowerCase();
+  if (!providers.some(p => p.role === serviceRole[service])) {
+    return `No ${name} partners have published a listing yet. Partners appear here once they publish one under My listing on this page.`;
+  }
+  if (lane && !rankProviders(providers, service, lane).length) {
+    return `No listed ${name} partners serve ${lane.mode} shipments yet. Try another service or shipment.`;
+  }
+  return null;
 }
 
 // Each bidder sees only its own response, even after a competitor wins.

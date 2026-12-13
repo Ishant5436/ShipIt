@@ -253,6 +253,8 @@
 .shipit-tool-tab[aria-selected="true"] .shipit-tool-badge { background: var(--chat-teal); color: #fff; }
 .shipit-tool-badge[data-alert="true"] { background: #f8e2de; color: #9a2f2b; }
 @media (max-width: 63.999rem) {
+  /* Phones: keep the banner compact so the conversation gets the height. */
+  .shipit-chat-banner-avatar { width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; }
   .shipit-tool-content {
     position: fixed;
     inset: 0;

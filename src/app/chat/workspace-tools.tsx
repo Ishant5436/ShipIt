@@ -152,7 +152,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
         }
       }}
     >
-      <div className="shipit-tool-mobile grid grid-cols-4 gap-1 px-3 py-1.5 lg:hidden" role="group" aria-label="Open a shipment tool">
+      <div className="shipit-tool-mobile flex gap-1.5 overflow-x-auto overscroll-x-contain px-3 py-1.5 [scrollbar-width:none] lg:hidden" role="group" aria-label="Open a shipment tool">
         {TABS.map(({ id: tab, label, icon: Icon }) => (
           <button
             key={tab}
@@ -164,7 +164,7 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
               if (expanded && active === tab) onClose();
               else onOpen(tab, event.currentTarget);
             }}
-            className="shipit-tool-shortcut flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-[11px] font-semibold leading-tight sm:flex-row sm:gap-1.5 sm:text-xs"
+            className="shipit-tool-shortcut flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold leading-tight"
           >
             <Icon className="size-[15px] shrink-0" aria-hidden />
             {label}

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { compareFields, mismatchTitle, staleMismatchIssues } from "../src/agents/rules";
 import type { ExtractedFields } from "../src/lib/types";
 
@@ -99,6 +99,42 @@ afterAll(async () => {
 });
 
 describe("mismatch loop end to end", () => {
+  it("reads all current documents in three queries and skips duplicate reports", async ctx => {
+    if (!mongoUp) ctx.skip();
+    const { Collection } = await import("mongodb");
+    const { compareDocuments } = await import("../src/agents/auditor");
+    const { COMPARED_WITH_INVOICE } = await import("../src/agents/rules");
+    const c = await db.cols();
+    const shipmentId = db.newId();
+    const now = new Date();
+    const types = ["commercial_invoice", ...COMPARED_WITH_INVOICE] as const;
+    for (const type of types) {
+      const documentId = db.newId();
+      await c.documents.insertOne({
+        _id: documentId, type, name: type, shipmentId, currentVersion: 2, uploadedBy: "test", createdAt: now, updatedAt: now,
+      });
+      for (const version of [1, 2]) {
+        await c.versions.insertOne({
+          _id: db.newId(), documentId, shipmentId, version, storageKey: "unused", fileName: type, size: 1,
+          mimeType: "application/pdf", uploadedBy: "test", createdAt: now, extraction_status: "done",
+          extracted_fields: pkg(version === 1 ? 999 : type === "commercial_invoice" ? 1250 : 1180),
+          extraction_confidence: null, approval: { status: "approved", by: null, at: null, note: null },
+        });
+      }
+    }
+    const raised = await Promise.all(Array.from({ length: 4 }, () => compareDocuments(shipmentId)));
+    expect(raised.reduce((sum, n) => sum + n, 0)).toBe(COMPARED_WITH_INVOICE.length);
+    const reads = vi.spyOn(Collection.prototype, "find");
+    try {
+      expect(await compareDocuments(shipmentId)).toBe(0);
+      expect(reads).toHaveBeenCalledTimes(3);
+    } finally {
+      reads.mockRestore();
+    }
+    expect(await c.issues.countDocuments({ shipmentId, status: "open" })).toBe(COMPARED_WITH_INVOICE.length);
+    expect(await c.messages.countDocuments({ shipmentId })).toBe(COMPARED_WITH_INVOICE.length);
+  });
+
   it("blocks customs until the mismatch is rechecked and a rejected shipping bill is replaced", async (ctx) => {
     if (!mongoUp) ctx.skip();
     const { runAuditor } = await import("../src/agents/auditor");

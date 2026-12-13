@@ -3,7 +3,7 @@ import { z } from "zod";
 import { agentActor } from "@/lib/audit";
 import { cols } from "@/lib/db";
 import { modes } from "@/lib/env";
-import { createTask, flagIssue, postMessage, resolveIssueByAgent, saveExtraction } from "@/lib/ops";
+import { createTask, flagIssueOnce, postMessage, resolveIssueByAgent, saveExtraction } from "@/lib/ops";
 import { readObjectBytes } from "@/lib/storage";
 import { MAX_READ_ATTEMPTS, readStartedAt, STALE_READ_AFTER_MS, wrongType } from "@/lib/flows";
 import {
@@ -24,6 +24,7 @@ import {
   lowConfidenceFields,
   mismatchTitle,
   staleMismatchIssues,
+  issueAgainst,
   toKilograms,
   COMPARED_LABEL,
   COMPARED_WITH_INVOICE,
@@ -280,6 +281,9 @@ const unconfirmedWrongType = (doc: DocumentRec, v: DocumentVersion) =>
 
 /** Who fixes each kind of mismatch, in the issue detail and the room message. */
 const FIX_HINT: Record<ComparedDoc, string> = {
+  air_waybill: "Ask the forwarder to check the air waybill against the invoice.",
+  road_waybill: "Ask the transporter to check the road waybill against the invoice.",
+  shipping_instructions: "The exporter and carrier should confirm the instructions before loading.",
   packing_list:
     "The exporter should confirm the correct figure and upload a corrected document before the shipping bill is filed.",
   shipping_bill:
@@ -302,27 +306,48 @@ export async function compareDocuments(shipmentId: string): Promise<number> {
   const docs = await c.documents
     .find({ shipmentId, type: { $in: ["commercial_invoice", ...COMPARED_WITH_INVOICE] } })
     .toArray();
-  const inv = docs.find((d) => d.type === "commercial_invoice");
-  if (!inv) return 0;
-  const iv = await c.versions.findOne({ documentId: inv._id, version: inv.currentVersion });
+  const byType = new Map(docs.map(d => [d.type, d]));
+  const inv = byType.get("commercial_invoice");
+  if (!inv || byType.size < 2) return 0;
+
+  // Read one current version per type, using the documentId/version index.
+  const [versions, open] = await Promise.all([
+    c.versions.find({
+      shipmentId,
+      "approval.status": { $ne: "rejected" },
+      $or: docs.map(d => ({ documentId: d._id, version: d.currentVersion })),
+      extraction_status: { $in: ["done", "needs_review"] },
+    }, { projection: { documentId: 1, version: 1, extraction_status: 1, extracted_fields: 1, detected_type: 1 } }).toArray(),
+    c.issues.find({ shipmentId, status: "open", kind: "document_mismatch" },
+      { projection: { title: 1, source: 1, field: 1, against: 1 } }).toArray(),
+  ]);
+  const byDocument = new Map(versions.map(v => [v.documentId, v]));
+  const iv = byDocument.get(inv._id);
   if (!iv?.extracted_fields || unconfirmedWrongType(inv, iv)) return 0;
+
+  const titles = new Set(open.map(i => i.title));
+  const byPair = new Map<ComparedDoc, Parameters<typeof staleMismatchIssues>[0]>();
+  for (const issue of open) {
+    const key = issueAgainst(issue);
+    const group = byPair.get(key) ?? [];
+    group.push({ ...issue, id: issue._id });
+    byPair.set(key, group);
+  }
 
   let raised = 0;
   for (const against of COMPARED_WITH_INVOICE) {
-    const other = docs.find((d) => d.type === against);
+    const other = byType.get(against);
     if (!other) continue;
-    const ov = await c.versions.findOne({ documentId: other._id, version: other.currentVersion });
+    const ov = byDocument.get(other._id);
     if (!ov?.extracted_fields || unconfirmedWrongType(other, ov)) continue;
     const otherLabel = COMPARED_LABEL[against];
-
-    // Close the loop: mismatches the corrected documents no longer show are resolved
-    // (only when both sides have reviewed fields, and only this pair's issues; see staleMismatchIssues).
-    const openMismatches = await c.issues.find({ shipmentId, status: "open", kind: "document_mismatch" }).toArray();
+    const mismatches = compareFields(iv.extracted_fields, ov.extracted_fields);
     const stale = staleMismatchIssues(
-      openMismatches.map((i) => ({ id: i._id, title: i.title, source: i.source, field: i.field ?? null, against: i.against ?? null })),
+      byPair.get(against) ?? [],
       { status: iv.extraction_status, fields: iv.extracted_fields },
       { status: ov.extraction_status, fields: ov.extracted_fields },
       against,
+      mismatches,
     );
     for (const s of stale) {
       const a = iv.extracted_fields[s.field];
@@ -336,14 +361,14 @@ export async function compareDocuments(shipmentId: string): Promise<number> {
       }
     }
 
-    for (const m of compareFields(iv.extracted_fields, ov.extracted_fields)) {
+    for (const m of mismatches) {
       const title = mismatchTitle(m, against);
-      const open = await c.issues.findOne({ shipmentId, status: "open", title });
-      if (open) continue;
+      if (titles.has(title)) continue;
 
       const a = formatFieldValue(m.field, m.a);
       const b = formatFieldValue(m.field, m.b);
-      await flagIssue(shipmentId, actor, {
+      const result = await flagIssueOnce(shipmentId, actor, {
+        dedupeKey: `auditor:${against}:${m.field}`,
         kind: "document_mismatch",
         severity: m.severity,
         title,
@@ -355,6 +380,7 @@ export async function compareDocuments(shipmentId: string): Promise<number> {
         field: m.field,
         against,
       });
+      if (!result.created) continue;
       await postMessage(
         shipmentId,
         author,
@@ -387,7 +413,7 @@ export async function recoverStaleReads(shipmentId: string): Promise<number> {
   for (const v of stale) {
     const claim = { _id: v._id, extraction_status: "pending" as const, readStartedAt: v.readStartedAt ?? { $exists: false } };
     const doc = await c.documents.findOne({ _id: v.documentId });
-    if (!doc) continue;
+    if (!doc || v.version !== doc.currentVersion) continue;
     if ((v.readAttempts ?? 1) >= MAX_READ_ATTEMPTS) {
       const gaveUp = await c.versions.updateOne(claim, { $set: { extraction_status: "failed", readStartedAt: new Date() } });
       if (gaveUp.modifiedCount === 1) await ensureReviewTask(shipmentId, v, doc);

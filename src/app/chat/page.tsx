@@ -222,7 +222,7 @@ function GuestConversationLink({ shipment, selected }: { shipment: Shipment; sel
             <ArrowRight className="size-3 shrink-0" aria-hidden />
             <span className="truncate">{destination}</span>
           </span>
-          <span className="mt-1 inline-flex rounded-full bg-[#f3ede1] px-1.5 py-0.5 text-[11px] font-semibold text-[#1f6773]">Guest · chat only</span>
+          <span className="mt-1 inline-flex rounded-full bg-[#f3ede1] px-1.5 py-0.5 text-[11px] font-semibold text-[#1f6773]">Guest · summaries</span>
         </span>
       </Link>
     </li>

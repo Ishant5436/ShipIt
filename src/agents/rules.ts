@@ -50,13 +50,13 @@ const present = <T>(v: T | null | undefined): v is T => v !== null && v !== unde
 type NumericField = "gross_weight_kg" | "net_weight_kg" | "package_count";
 type TextField = "consignee" | "incoterm" | "hs_code";
 
-const NUMERIC_RULES: ReadonlyArray<{ field: NumericField; tolerance: number; severity: MismatchSeverity }> = [
+export const NUMERIC_RULES: ReadonlyArray<{ field: NumericField; tolerance: number; severity: MismatchSeverity }> = [
   { field: "gross_weight_kg", tolerance: WEIGHT_TOLERANCE_KG, severity: "high" },
   { field: "net_weight_kg", tolerance: WEIGHT_TOLERANCE_KG, severity: "medium" },
   { field: "package_count", tolerance: 0, severity: "medium" },
 ];
 
-const TEXT_RULES: ReadonlyArray<{ field: TextField; key: (s: string) => string; severity: MismatchSeverity }> = [
+export const TEXT_RULES: ReadonlyArray<{ field: TextField; key: (s: string) => string; severity: MismatchSeverity }> = [
   { field: "consignee", key: normText, severity: "medium" },
   { field: "hs_code", key: hs6, severity: "medium" },
   { field: "incoterm", key: normText, severity: "low" },
@@ -117,11 +117,14 @@ export function formatFieldValue(field: ExtractedFieldKey, v: string | number): 
 }
 
 /** The documents the Auditor checks against the commercial invoice, with the same rules for each. */
-export const COMPARED_WITH_INVOICE = ["packing_list", "shipping_bill", "bill_of_lading"] as const;
+export const COMPARED_WITH_INVOICE = ["packing_list", "shipping_bill", "bill_of_lading", "shipping_instructions", "air_waybill", "road_waybill"] as const;
 export type ComparedDoc = (typeof COMPARED_WITH_INVOICE)[number];
 export const COMPARED_LABEL: Record<ComparedDoc, string> = {
+  air_waybill: "air waybill",
+  road_waybill: "road waybill",
   packing_list: "packing list",
   shipping_bill: "shipping bill",
+  shipping_instructions: "shipping instructions",
   bill_of_lading: "bill of lading",
 };
 
@@ -150,10 +153,11 @@ export function staleMismatchIssues(
   invoice: { status: string; fields: ExtractedFields | null },
   packing: { status: string; fields: ExtractedFields | null },
   against: ComparedDoc = "packing_list",
+  mismatches?: readonly FieldMismatch[],
 ): StaleIssue[] {
   if (invoice.status !== "done" || packing.status !== "done" || !invoice.fields || !packing.fields) return [];
   const present = (v: unknown) => v !== null && v !== undefined && v !== "";
-  const current = new Map(compareFields(invoice.fields, packing.fields).map((m) => [m.field as string, mismatchTitle(m, against)]));
+  const current = new Map((mismatches ?? compareFields(invoice.fields, packing.fields)).map((m) => [m.field as string, mismatchTitle(m, against)]));
   const out: StaleIssue[] = [];
   for (const i of open) {
     // Only this pair's issues: a fixed packing list never closes a bill of lading issue.
@@ -194,16 +198,20 @@ const NEXT_TASK_TITLE: Record<string, { title: string; dueInHours: number }> = {
   picked_up: { title: "Pick up the cargo from the exporter", dueInHours: 24 },
   gate_in: { title: "Gate in the cargo at the port", dueInHours: 24 },
   customs_cleared: { title: "File the shipping bill and clear customs", dueInHours: 24 },
-  loaded: { title: "Confirm the cargo is loaded on the vessel", dueInHours: 24 },
+  loaded: { title: "Confirm cargo loading", dueInHours: 24 },
+  airport_in: { title: "Confirm receipt at the airport", dueInHours: 24 },
+  depot_in: { title: "Confirm receipt at the dispatch depot", dueInHours: 24 },
+  awb_issued: { title: "Issue the air waybill", dueInHours: 24 },
+  road_waybill_issued: { title: "Issue the road waybill", dueInHours: 24 },
   bl_issued: { title: "Issue the bill of lading", dueInHours: 24 },
   closed: { title: "Review the file and close the shipment", dueInHours: 48 },
 };
 
 /** AG-01: the task for the milestone that follows `doneKey`; null after the last one or for an unknown key. */
-export function nextTaskForMilestone(doneKey: string): NextTask | null {
-  const idx = MILESTONES.findIndex((m) => m.key === doneKey);
+export function nextTaskForMilestone(doneKey: string, steps: readonly { key: string; label: string; owner: Role }[] = MILESTONES): NextTask | null {
+  const idx = steps.findIndex((m) => m.key === doneKey);
   if (idx < 0) return null;
-  const next = MILESTONES[idx + 1];
+  const next = steps[idx + 1];
   if (!next) return null;
   const t = NEXT_TASK_TITLE[next.key] ?? { title: `Complete: ${next.label}`, dueInHours: 24 };
   return { title: t.title, assigneeRole: next.owner, dueInHours: t.dueInHours, milestoneKey: next.key };

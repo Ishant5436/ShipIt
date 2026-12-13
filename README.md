@@ -30,7 +30,7 @@ are set (see `.env.example`):
 | --- | --- | --- |
 | Database | local `mongod` | MongoDB Atlas (`MONGODB_URI`) |
 | Sign-in | email + password (scrypt) | Supabase Auth |
-| File storage | `./.data/uploads` | Supabase Storage (private bucket) |
+| File storage | MongoDB GridFS, with legacy disk reads | Supabase Storage (private bucket) or GridFS |
 | Realtime | in-process events + SSE | Supabase Realtime Broadcast |
 | Email | outbox at `/dev/outbox` | Resend |
 | AI agents | rules | Gemini API (`GEMINI_API_KEY`, optional `GEMINI_MODEL`) or Anthropic API (`ANTHROPIC_API_KEY` + `ANTHROPIC_MODEL`) |

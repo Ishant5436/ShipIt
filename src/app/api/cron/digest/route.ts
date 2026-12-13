@@ -15,7 +15,7 @@ async function handle(req: Request) {
   if (!authorized(req)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const started = Date.now();
   const result = await sendDigests();
-  return Response.json({ ok: true, ...result, durationMs: Date.now() - started });
+  return Response.json({ ok: !result.failed, ...result, durationMs: Date.now() - started });
 }
 
 export const GET = handle;

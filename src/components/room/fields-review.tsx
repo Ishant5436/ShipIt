@@ -85,7 +85,7 @@ export function FieldsReview({ doc, version: v }: { doc: RoomDocument; version: 
       <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-2">
         {needsReview ? "Confirm the fields on this document" : "Correct the fields"}
       </p>
-      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2 [&>*]:min-w-0">
         <Field label="Gross weight (kg)">
           <Input inputMode="decimal" value={d.gross_weight_kg} onChange={set("gross_weight_kg")} />
         </Field>

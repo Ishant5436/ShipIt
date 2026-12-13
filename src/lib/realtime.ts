@@ -1,3 +1,4 @@
+import { cols, newId } from "./db";
 import { env, modes } from "./env";
 
 /**
@@ -32,6 +33,15 @@ export function subscribe(shipmentId: string, fn: Listener): () => void {
 }
 
 export async function publish(shipmentId: string, type: string, ref?: string): Promise<void> {
+  // Rotate only after a room write. Notification channels are per-user.
+  if (shipmentId !== "*" && !shipmentId.startsWith("user:")) {
+    try {
+      const { shipments } = await cols();
+      await shipments.updateOne({ _id: shipmentId }, { $set: { roomRevision: newId() } });
+    } catch (error) {
+      console.warn("Room revision unavailable", error);
+    }
+  }
   const event: RoomEvent = { type, shipmentId, at: new Date().toISOString(), ref };
   for (const fn of bus.get(shipmentId) ?? []) fn(event);
   // "*" listeners (the dashboard) hear every shipment.
@@ -40,6 +50,7 @@ export async function publish(shipmentId: string, type: string, ref?: string): P
   if (modes.supabase) {
     const res = await fetch(`${env.supabaseUrl}/realtime/v1/api/broadcast`, {
       method: "POST",
+      signal: AbortSignal.timeout(3000),
       headers: {
         "Content-Type": "application/json",
         apikey: env.supabaseServiceKey,
@@ -51,7 +62,7 @@ export async function publish(shipmentId: string, type: string, ref?: string): P
           { topic: "shipments", event: "room", payload: event, private: false },
         ],
       }),
-    });
-    if (!res.ok) console.error("supabase broadcast failed", res.status, await res.text());
+    }).catch(() => null);
+    if (!res?.ok) console.warn("Room broadcast unavailable", res?.status);
   }
 }

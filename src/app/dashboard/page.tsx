@@ -82,6 +82,7 @@ async function DashboardBody() {
   const canCreate = user.role === "exporter" || user.role === "admin";
   const inbox = await inboxFor(
     active.map((r) => ({ id: r.shipment._id, code: r.shipment.code, title: r.shipment.title, role: r.role })),
+    user._id,
   );
 
   return (
@@ -101,9 +102,14 @@ async function DashboardBody() {
       }
     >
       <LiveRefresh />
+      <div className="mb-3 flex justify-end">
+        <Link href="/integrations" className="text-sm font-semibold text-brand underline underline-offset-4">
+          {canCreate ? "Import CSV & API settings" : "API settings"}
+        </Link>
+      </div>
 
       <section className="shipit-dashboard-hero px-4 py-5 sm:px-7 sm:py-7 lg:px-10 lg:py-9" aria-labelledby="dashboard-title">
-        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div className="min-w-0">
             <p className="shipit-dashboard-eyebrow mb-3 flex items-center gap-2 text-[11px] font-medium text-[#9fd0d8]">
               <span className="h-px w-5 bg-[#9fd0d8]" aria-hidden />
@@ -120,6 +126,7 @@ async function DashboardBody() {
                 New shipment
               </Link>
             ) : null}
+            <Link href="/services" className="shipit-dashboard-action shipit-dashboard-action-glass">Service partners</Link>
             <Link href="/chat" className={cx("shipit-dashboard-action", canCreate ? "shipit-dashboard-action-glass" : "shipit-dashboard-action-primary")}>
               <MessagesSquare aria-hidden className="size-4" />
               Shipment chat

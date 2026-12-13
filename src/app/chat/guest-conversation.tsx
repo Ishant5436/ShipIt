@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Eye, LoaderCircle, Plane, SendHorizontal, Ship, Truck } from "lucide-react";
+import { ArrowRight, LoaderCircle, Plane, SendHorizontal, Ship, Truck } from "lucide-react";
+import { GuestTools } from "./guest-tools";
 import { useRoomEvents } from "@/components/realtime";
 import { apiGet, apiPost } from "@/components/room/api";
 import { Time } from "@/components/room/time";
@@ -26,15 +27,32 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
   const listRef = useRef<HTMLOListElement>(null);
   const id = initial.shipment.id;
 
-  const refresh = useCallback(async () => {
+  const revision = useRef(initial.revision);
+  const lastFull = useRef(0);
+  const issued = useRef(0);
+  const applied = useRef(0);
+  const refresh = useCallback(async (poll = false) => {
+    const mine = ++issued.current;
     try {
-      setData(await apiGet<GuestChatData>(`/api/shipments/${encodeURIComponent(id)}/chat`));
+      const since = poll && Date.now() - lastFull.current < 60_000
+        ? `?since=${encodeURIComponent(revision.current)}` : "";
+      const next = await apiGet<GuestChatData | null>(`/api/shipments/${encodeURIComponent(id)}/chat${since}`);
+      if (!next || mine <= applied.current) return;
+      applied.current = mine;
+      revision.current = next.revision;
+      lastFull.current = Date.now();
+      if (next.access === "member") {
+        if (!text.trim()) window.location.reload();
+        else setData(next);
+        return;
+      }
+      setData(next);
     } catch (err) {
       if ((err as { status?: number }).status === 403) setRemoved(true);
     }
-  }, [id]);
+  }, [id, text]);
 
-  useRoomEvents(id, () => void refresh());
+  useRoomEvents(id, event => void refresh(event.type === "refresh"));
 
   useEffect(() => {
     const el = listRef.current;
@@ -71,7 +89,7 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 id="guest-title" className="max-w-full truncate text-base leading-tight font-bold sm:text-lg">{s.title}</h1>
-              <span className="rounded-full bg-[#f3ede1] px-2.5 py-1 text-[11px] font-semibold text-[#1f6773]">Guest · chat only</span>
+              <span className="rounded-full bg-[#f3ede1] px-2.5 py-1 text-[11px] font-semibold text-[#1f6773]">Guest · summaries</span>
             </div>
             <p className="shipit-chat-route mt-1 flex min-w-0 items-center gap-1.5 text-xs">
               <span className="truncate">{s.origin.replace(/\s*\([A-Z0-9]+\)$/, "")}</span>
@@ -84,7 +102,8 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
         </div>
       </header>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(16rem,28%)]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:grid lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(20rem,34%)]">
+        {!removed && <GuestTools data={data} refresh={refresh} />}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col shipit-chat-wallpaper">
           <ol ref={listRef} aria-label="Messages" aria-live="polite" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-5 sm:px-6">
             {data.messages.length === 0 ? (
@@ -151,26 +170,6 @@ export function GuestConversation({ initial }: { initial: GuestChatData }) {
           )}
         </div>
 
-        <aside aria-labelledby="guest-people" className="hidden min-h-0 overflow-y-auto border-l border-[#e9dfcc] bg-white p-5 lg:block">
-          <h2 id="guest-people" className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#50676f]">In this room</h2>
-          <ul className="mt-3 space-y-2.5">
-            {data.people.map((p, i) => (
-              <li key={i} className="flex min-w-0 items-center justify-between gap-2">
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-[#102f3d]">{p.name}</span>
-                  {p.org ? <span className="block truncate text-xs text-[#50676f]">{p.org}</span> : null}
-                </span>
-                <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", p.role === "guest" ? "bg-[#f3ede1] text-[#1f6773]" : "bg-[#faf8f3] text-[#1f6773]")}>
-                  {roleLabel(p.role)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-6 flex gap-2 rounded-xl bg-[#f3ede1] p-3 text-xs leading-relaxed text-[#1f6773]">
-            <Eye aria-hidden className="mt-0.5 size-4 shrink-0" />
-            You joined with a share code, so you see the chat only. Ask @gemini for status, documents, tasks, milestones or blockers. Invoice values and files stay with the shipment partners.
-          </p>
-        </aside>
       </div>
     </section>
   );

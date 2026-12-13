@@ -2,14 +2,14 @@
 
 import { useState, type FormEvent } from "react";
 import { Check, Copy, LoaderCircle, UserPlus } from "lucide-react";
-import { Button, Card, CardTitle, Field, Input, Pill, SectionLabel, Select, cx } from "@/components/ui";
+import { Button, ButtonLink, Card, CardTitle, Field, Input, Pill, SectionLabel, Select, cx } from "@/components/ui";
 import { ROLE_LABEL } from "@/lib/types";
 import { apiPost } from "./api";
 import { ErrorLine, useAction, useRoom } from "./room-context";
 import { ShareRoom } from "./share-room";
 import { Time } from "./time";
 
-const INVITE_ROLES = ["forwarder", "cha", "transporter"] as const;
+const INVITE_ROLES = ["forwarder", "cha", "transporter", "shipping_line", "warehouse"] as const;
 type InviteRole = (typeof INVITE_ROLES)[number];
 
 /** 06 / Partners: who is in the room, and for the exporter an invite form that returns a 72 h magic link. */
@@ -18,6 +18,9 @@ export function Partners({ workspace = false }: { workspace?: boolean } = {}) {
   return (
     <div>
       {workspace ? null : <SectionLabel index="06">Partners</SectionLabel>}
+      {!room.isScoped && <ButtonLink className="my-3" href={`/services?shipment=${room.shipment.id}`}>
+        {room.can.canInvite ? "Find providers & request quotes" : "Service directory & requests"}
+      </ButtonLink>}
       {workspace && room.sharing ? <div className="mb-4"><ShareRoom /></div> : null}
       {workspace && room.can.canInvite ? <InviteForm workspace /> : null}
       <Card className={workspace && !room.can.canInvite ? "p-4" : "mt-4"}>
@@ -56,7 +59,7 @@ function InviteForm({ workspace = false }: { workspace?: boolean } = {}) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [org, setOrg] = useState("");
-  const [role, setRole] = useState<InviteRole>("transporter");
+  const [role, setRole] = useState<InviteRole | "">("");
   const [invite, setInvite] = useState<InviteResult | null>(null);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
 
@@ -92,6 +95,15 @@ function InviteForm({ workspace = false }: { workspace?: boolean } = {}) {
   return (
     <Card className={workspace ? "p-4" : "mt-4"}>
       <CardTitle aside={<UserPlus className="size-4 text-[#24594b]" aria-hidden />}>Add partners</CardTitle>
+      {room.sharing?.guests.filter(g => g.accessRequested).map(g => (
+        <div key={g.id} className="mb-3 rounded-xl bg-cream p-3 text-sm">
+          <strong>{g.name}</strong> requested partner access.
+          <p className="break-all text-xs text-muted">{g.email}</p>
+          <Button type="button" variant="secondary" className="mt-2" onClick={() => {
+            setEmail(g.email); setOrg(g.org); setName(g.name); setRole(""); setInvite(null);
+          }}>Fill invitation</Button>
+        </div>
+      ))}
       <form onSubmit={(e) => void submit(e)} className={cx("grid grid-cols-1 gap-3 [&>*]:min-w-0", !workspace && "sm:grid-cols-2")}>
         <Field label="Email">
           <Input type="email" maxLength={254} required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" autoComplete="off" />
@@ -103,7 +115,8 @@ function InviteForm({ workspace = false }: { workspace?: boolean } = {}) {
           <Input maxLength={120} required value={org} onChange={(e) => setOrg(e.target.value)} placeholder="Company" autoComplete="off" />
         </Field>
         <Field label="Role">
-          <Select value={role} onChange={(e) => setRole(e.target.value as InviteRole)}>
+          <Select value={role} required onChange={(e) => setRole(e.target.value as InviteRole)}>
+            <option value="" disabled>Choose a partner role</option>
             {INVITE_ROLES.map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABEL[r]}

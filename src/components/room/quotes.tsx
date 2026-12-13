@@ -19,7 +19,7 @@ export function Quotes() {
   const { room } = useRoom();
   const live = room.quotes.filter((q) => q.status === "open" && !q.expired);
   const cheapest = live.length > 1 ? Math.min(...live.map((q) => q.amount)) : null;
-  const fastest = live.length > 1 ? Math.min(...live.map((q) => q.transitDays)) : null;
+  const fastest = live.length > 1 ? Math.min(...live.map((q) => q.transitDays ?? Infinity)) : null;
 
   return (
     <div className="space-y-4">
@@ -74,9 +74,9 @@ function QuoteCard({ q, cheapest, fastest }: { q: RoomQuote; cheapest: boolean; 
         <p className="font-display text-3xl leading-none text-ink">{fmtMoney(q.amount, q.currency)}</p>
         <p className="inline-flex items-center gap-1 text-sm text-ink-2">
           <Clock3 className="h-4 w-4" aria-hidden />
-          {q.transitDays} days transit
+          {q.transitDays == null ? "Transit time unavailable" : `${q.transitDays} days transit`}
         </p>
-        <p className="text-xs text-muted">Valid until {fmtDate(q.validUntil)}</p>
+        {q.validUntil && <p className="text-xs text-muted">Valid until {fmtDate(q.validUntil)}</p>}
       </div>
       {q.note ? <p className="mt-2 break-words text-sm text-ink-2">{q.note}</p> : null}
       {open && room.can.canAcceptQuote ? (

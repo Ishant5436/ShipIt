@@ -17,7 +17,7 @@ export async function buildDigest(user: User): Promise<{ subject: string; text: 
   const shipments = await c.shipments
     .find(user.role === "admin" ? { status: "active" } : { _id: { $in: [...roleBy.keys()] }, status: "active" }, { projection: { code: 1, title: 1 } })
     .toArray();
-  const items = await inboxFor(shipments.map((s) => ({ id: s._id, code: s.code, title: s.title, role: roleBy.get(s._id) ?? "admin" })));
+  const items = await inboxFor(shipments.map((s) => ({ id: s._id, code: s.code, title: s.title, role: roleBy.get(s._id) ?? "admin" })), user._id);
   const unread = await c.notifications.countDocuments({ userId: user._id, readAt: null });
   if (items.length === 0 && unread === 0) return null;
 
@@ -40,15 +40,19 @@ export async function buildDigest(user: User): Promise<{ subject: string; text: 
   return { subject: `ShipIt: ${urgent ? `${urgent} urgent, ` : ""}${items.length} next step${items.length === 1 ? "" : "s"}`, text };
 }
 
-export async function sendDigests(): Promise<{ users: number; sent: number }> {
+export async function sendDigests(): Promise<{ users: number; sent: number; failed: number; local: number }> {
   const c = await cols();
   const users = await c.users.find({}).toArray();
   let sent = 0;
+  let failed = 0;
+  let local = 0;
   for (const u of users) {
     const d = await buildDigest(u);
     if (!d) continue;
-    await sendEmail({ to: u.email, subject: d.subject, text: d.text });
-    sent += 1;
+    const delivery = await sendEmail({ to: u.email, subject: d.subject, text: d.text });
+    if (delivery.provider === "outbox") local += 1;
+    else if (delivery.status === "sent") sent += 1;
+    else failed += 1;
   }
-  return { users: users.length, sent };
+  return { users: users.length, sent, failed, local };
 }

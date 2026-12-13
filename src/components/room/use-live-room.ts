@@ -19,37 +19,57 @@ export function useLiveRoom(initial: RoomData) {
   const applied = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const refresh = useCallback(async () => {
+  const lastFull = useRef(0);
+  const revision = useRef(initial.revision);
+  const polling = useRef(false);
+
+  const refresh = useCallback(async (poll = false) => {
+    if (poll && polling.current) return;
+    if (poll) polling.current = true;
     const mine = ++issued.current;
     try {
-      const next = await apiGet<RoomData>(`/api/shipments/${shipmentId}`);
+      // Fetch a complete snapshot periodically for time-based controls and missed events.
+      const since = poll && Date.now() - lastFull.current < 60_000
+        ? `?since=${encodeURIComponent(revision.current)}` : "";
+      const next = await apiGet<RoomData | null>(`/api/shipments/${shipmentId}${since}`);
+      if (!next) return; // Unchanged (204). Keep memoized documents and comparisons.
       if (mine > applied.current) {
         applied.current = mine;
+        revision.current = next.revision;
+        lastFull.current = Date.now();
         setRoom(next);
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) router.push("/login");
+      else if (err instanceof ApiError && [403, 404].includes(err.status)) router.replace("/dashboard");
       else console.warn("room refresh failed", err);
+    } finally {
+      if (poll) polling.current = false;
     }
   }, [shipmentId, router]);
 
-  const onEvent = useCallback(() => {
+  const onEvent = useCallback((event: { type: string }) => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      void refresh();
+      void refresh(event.type === "refresh");
     }, 150);
   }, [refresh]);
   useRoomEvents(shipmentId, onEvent);
 
   // Safety net: catch up after a dropped connection, a sleeping phone or a hidden tab.
   useEffect(() => {
+    if (process.env.NODE_ENV === "production" && !(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)) {
+      return () => { if (timer.current) clearTimeout(timer.current); };
+    }
     const catchUp = () => {
       if (document.visibilityState === "visible") void refresh();
     };
     document.addEventListener("visibilitychange", catchUp);
     window.addEventListener("online", catchUp);
-    const poll = setInterval(catchUp, 20_000);
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh(true);
+    }, 20_000);
     return () => {
       document.removeEventListener("visibilitychange", catchUp);
       window.removeEventListener("online", catchUp);

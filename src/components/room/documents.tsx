@@ -45,7 +45,14 @@ export function Documents({ workspace = false }: { workspace?: boolean } = {}) {
 
   return (
     <div>
-      {workspace ? null : (
+      {room.shipment.status === "closed" ? (
+        <p className="text-sm text-muted">Shipment closed. Documents are read-only.</p>
+      ) : workspace ? (
+        <div className="mb-4 rounded-2xl border border-rose bg-paper px-3 pt-3">
+          <CardTitle>Upload documents</CardTitle>
+          <UploadForm workspace />
+        </div>
+      ) : (
         <>
           <SectionLabel index="02">Documents</SectionLabel>
           <UploadForm />
@@ -78,15 +85,7 @@ export function Documents({ workspace = false }: { workspace?: boolean } = {}) {
           room.documents.map((d) => <DocumentCard key={d.id} doc={d} workspace={workspace} />)
         )}
       </div>
-      {workspace ? (
-        <details className="mt-4 rounded-2xl border border-rose bg-paper px-4">
-          <summary className="flex min-h-12 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-2 hover:text-brand">
-            <Upload className="size-4" aria-hidden />
-            Upload documents
-          </summary>
-          <UploadForm workspace />
-        </details>
-      ) : null}
+
     </div>
   );
 }
@@ -106,7 +105,7 @@ function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
     setQueue((q) => q.map((item) => (item.id === id ? { ...item, ...patch } : item)));
 
   const pick = (files: FileList | null) => {
-    const { queue: next, dropped } = addToQueue(queue, [...(files ?? [])], defaultType, () => crypto.randomUUID());
+    const { queue: next, dropped } = addToQueue(queue, [...(files ?? [])], defaultType, () => crypto.randomUUID(), room.can.uploadTypes);
     setQueue(next);
     setNotice(dropped > 0 ? `Only ${MAX_FILES} files fit in one batch; ${dropped} left out.` : null);
     // Clear the input so picking the same file again after removing it still fires onChange.
@@ -154,7 +153,7 @@ function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
           ))}
         </Select>
       </Field>
-      <Field label="Files" hint={`PDF, PNG or JPEG, up to 4 MB each, ${MAX_FILES} at a time. Uploading a type again adds a new version.`}>
+      <Field label="Files" hint={`PDF, PNG or JPEG, up to 4 MB each, ${MAX_FILES} at a time. Check suggested types before uploading. Repeated types become versions.`}>
         <Input
           ref={inputRef}
           type="file"
@@ -245,15 +244,16 @@ function UploadForm({ workspace = false }: { workspace?: boolean } = {}) {
 }
 
 function DocumentCard({ doc, workspace }: { doc: RoomDocument; workspace: boolean }) {
-  const [latest, ...earlier] = doc.versions;
+  const latest = doc.versions.find(v => v.version === doc.currentVersion);
+  const earlier = doc.versions.filter(v => v.version < doc.currentVersion);
   return (
-    <Card className={workspace ? "p-3 sm:p-4" : undefined}>
+    <Card id={`room-document-${doc.id}`} tabIndex={-1} className={workspace ? "scroll-mt-3 p-3 sm:p-4" : undefined}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <FileText className="h-4 w-4 shrink-0 text-brand" aria-hidden />
         <h3 className="text-sm font-semibold text-ink">{DOC_LABEL[doc.type]}</h3>
         <Pill tone="muted">{doc.versions.length === 1 ? "1 version" : `${doc.versions.length} versions`}</Pill>
       </div>
-      {latest ? <VersionRow doc={doc} version={latest} isLatest workspace={workspace} /> : <p className="text-sm text-muted">No file uploaded.</p>}
+      {latest ? <VersionRow doc={doc} version={latest} isLatest /> : <p className="text-sm text-muted">No file uploaded.</p>}
       {earlier.length > 0 ? (
         <details className="mt-3">
           <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-ink-2 hover:text-brand">
@@ -261,7 +261,7 @@ function DocumentCard({ doc, workspace }: { doc: RoomDocument; workspace: boolea
           </summary>
           <div className="mt-2 space-y-3">
             {earlier.map((v) => (
-              <VersionRow key={v.id} doc={doc} version={v} isLatest={false} workspace={workspace} />
+              <VersionRow key={v.id} doc={doc} version={v} isLatest={false} />
             ))}
           </div>
         </details>
@@ -303,7 +303,7 @@ function ApprovalPill({ status }: { status: RoomVersion["approval"]["status"] })
   return <Pill tone="muted">Awaiting approval</Pill>;
 }
 
-function VersionRow({ doc, version: v, isLatest, workspace }: { doc: RoomDocument; version: RoomVersion; isLatest: boolean; workspace: boolean }) {
+function VersionRow({ doc, version: v, isLatest }: { doc: RoomDocument; version: RoomVersion; isLatest: boolean }) {
   const { room } = useRoom();
   const action = useAction();
   const [note, setNote] = useState("");
@@ -342,7 +342,7 @@ function VersionRow({ doc, version: v, isLatest, workspace }: { doc: RoomDocumen
       ) : null}
       {canReadFile ? (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-          {workspace && ALLOWED_MIME.has(v.mimeType) ? <FilePreview url={url} fileName={v.fileName} mimeType={v.mimeType} /> : null}
+          {ALLOWED_MIME.has(v.mimeType) ? <FilePreview url={url} fileName={v.fileName} mimeType={v.mimeType} /> : null}
           <a
             href={url}
             target="_blank"
@@ -382,7 +382,7 @@ function VersionRow({ doc, version: v, isLatest, workspace }: { doc: RoomDocumen
             onChange={(e) => setNote(e.target.value)}
             className="mb-2"
           />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="button" className="flex-1" disabled={action.busy} onClick={() => void decide("approved")}>
               {action.pending === "approved" ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
               Approve
@@ -418,16 +418,16 @@ function FieldsTable({ doc, version: v }: { doc: RoomDocument; version: RoomVers
   if (rows.length === 0) return <p className="mt-2 text-xs text-muted">No fields were found in this file.</p>;
   return (
     <div className="mt-2 overflow-x-auto">
-      <table className="w-full min-w-[15rem] text-sm">
+      <table className="w-full table-fixed text-sm">
         <tbody>
           {rows.map((r) => {
             const confidence = v.confidence?.[r.key];
             return (
               <tr key={r.key} className="border-t border-rose/60 first:border-t-0">
-                <th scope="row" className="whitespace-nowrap py-1.5 pr-3 text-left text-xs font-medium text-ink-2">
+                <th scope="row" className="break-words py-1.5 pr-2 text-left text-xs font-medium text-ink-2">
                   {FIELD_LABEL[r.key]}
                 </th>
-                <td className="break-words py-1.5 font-mono text-ink">
+                <td className="[overflow-wrap:anywhere] py-1.5 font-mono text-ink">
                   {r.restricted ? (
                     <span className="inline-flex items-center gap-1 font-sans text-muted">
                       <Lock className="h-3.5 w-3.5" aria-hidden />

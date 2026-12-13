@@ -77,7 +77,7 @@ export function Conversation({ initial }: { initial: RoomData }) {
           </div>
         </header>
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(19.5rem,34%)] xl:grid-cols-[minmax(0,1fr)_minmax(22rem,33%)]">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:grid lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(21rem,40%)] xl:grid-cols-[minmax(0,1fr)_minmax(25rem,36%)]">
           <WorkspaceTools
             id={toolsId}
             asideRef={toolsRef}

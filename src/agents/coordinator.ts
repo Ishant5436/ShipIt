@@ -4,7 +4,7 @@ import { scrubRestricted } from "@/lib/access";
 import { cols } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { createTask, flagIssue, markEscalated, postMessage, recordNudge, type AgentTrigger } from "@/lib/ops";
-import { MILESTONES, ROLES, ROLE_LABEL, type Role, type Shipment, type Task, type User } from "@/lib/types";
+import { ROLES, ROLE_LABEL, type Role, type Shipment, type Task, type User } from "@/lib/types";
 import { defineTool, oneLine, reportAgentError, runToolLoop, tryAi, toolkit } from "./ai";
 import { decideCoordinatorAction, nextTaskForMilestone, type NextTask } from "./rules";
 import { publicBaseUrl } from "@/lib/public-url";
@@ -124,7 +124,7 @@ async function buildPlan(shipmentId: string, trigger: AgentTrigger, now: Date): 
   const c = await cols();
   const [tasks, milestones] = await Promise.all([
     c.tasks.find({ shipmentId, status: "open" }).toArray(),
-    c.milestones.find({ shipmentId }).toArray(),
+    c.milestones.find({ shipmentId }).sort({ order: 1 }).toArray(),
   ]);
   const plan: Plan = { nudges: new Map(), escalations: new Map(), newTask: null };
   for (const t of tasks) {
@@ -133,10 +133,9 @@ async function buildPlan(shipmentId: string, trigger: AgentTrigger, now: Date): 
     if (action === "escalate") plan.escalations.set(t._id, t);
   }
   if (trigger.kind === "milestone.done" && trigger.ref) {
-    const idx = MILESTONES.findIndex((m) => m.key === trigger.ref);
-    const nextKey = idx >= 0 ? MILESTONES[idx + 1]?.key : undefined;
-    const nextDone = milestones.some((m) => m.key === nextKey && m.status === "done");
-    const next = nextTaskForMilestone(trigger.ref);
+    const steps = milestones.map(m => ({ key: m.key, label: m.label, owner: m.ownerRole }));
+    const next = nextTaskForMilestone(trigger.ref, steps);
+    const nextDone = milestones.some(m => m.key === next?.milestoneKey && m.status === "done");
     if (next && !nextDone && !tasks.some((t) => t.title === next.title)) plan.newTask = next;
   }
   return plan;

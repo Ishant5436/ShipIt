@@ -1,7 +1,7 @@
 "use client";
 
 import { Bot, Check, LoaderCircle, X } from "lucide-react";
-import { Button, EmptyState, Pill, SectionLabel } from "@/components/ui";
+import { Button, EmptyState, Field, Input, Pill, SectionLabel, Select } from "@/components/ui";
 import type { RoomIssue } from "@/server/room";
 import { apiPost } from "./api";
 import { ErrorLine, useAction, useRoom } from "./room-context";
@@ -13,6 +13,7 @@ const SEVERITY_TONE = { high: "red", medium: "amber", low: "muted" } as const;
 /** 04 / Issues: open issues with severity, and the exporter's approve or reject on agent proposals (AG-09). */
 export function IssuesPanel() {
   const { room } = useRoom();
+  const action = useAction();
   const open = room.issues.filter((i) => i.status === "open");
   const resolved = room.issues.filter((i) => i.status === "resolved");
 
@@ -20,8 +21,28 @@ export function IssuesPanel() {
     <div>
       <SectionLabel index="04">Issues</SectionLabel>
       <div className="mt-4 space-y-3">
+        <details className="rounded-xl border border-rose bg-paper px-3">
+          <summary className="cursor-pointer py-3 text-sm font-semibold text-brand">Report an issue</summary>
+          <form className="grid gap-3 pb-3" onSubmit={async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const input = Object.fromEntries(new FormData(form));
+            if (await action.run("report", () => apiPost(`/api/shipments/${room.shipment.id}/issues`, input))) {
+              form.reset();
+              form.closest("details")?.removeAttribute("open");
+            }
+          }}>
+            <Field label="Issue"><Input name="title" minLength={3} maxLength={150} required /></Field>
+            <Field label="Severity"><Select name="severity" defaultValue="medium">
+              <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+            </Select></Field>
+            <Field label="Details"><textarea className="w-full rounded-xl border border-rose p-2" name="detail" maxLength={1500} required /></Field>
+            <Button disabled={action.busy}>Report to room</Button>
+            <ErrorLine message={action.error} />
+          </form>
+        </details>
         {open.length === 0 ? (
-          <EmptyState title="No open issues">The agents have nothing to flag right now.</EmptyState>
+          <EmptyState title="No open issues">No unresolved reports from partners or agents.</EmptyState>
         ) : (
           <ul className="space-y-3">
             {open.map((i) => (

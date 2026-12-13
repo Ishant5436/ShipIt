@@ -12,6 +12,8 @@ export const SIGNUP_ROLE_CHOICES = [
   { id: "forwarder", label: "Freight forwarder" },
   { id: "cha", label: "Customs broker (CHA)" },
   { id: "transporter", label: "Transporter" },
+  { id: "shipping_line", label: "Shipping line" },
+  { id: "warehouse", label: "Warehouse" },
 ] as const;
 
 /** Self-service sign-up. The server re-checks everything; these checks only give early hints. */

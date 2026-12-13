@@ -1,3 +1,4 @@
+import { enqueueWebhook } from "./webhook";
 import { cols, newId } from "./db";
 import type { Actor, AuditEvent } from "./types";
 
@@ -10,10 +11,17 @@ export async function audit(
   actor: Actor,
   action: string,
   detail: Record<string, unknown> = {},
+  eventId?: string,
 ): Promise<AuditEvent> {
   const { audit: col } = await cols();
-  const ev: AuditEvent = { _id: newId(), shipmentId, actor, action, detail, at: new Date() };
-  await col.insertOne(ev);
+  const ev: AuditEvent = { _id: eventId ?? newId(), shipmentId, actor, action, detail, at: new Date() };
+  if (eventId) {
+    const result = await col.updateOne({ _id: eventId }, { $setOnInsert: ev }, { upsert: true });
+    if (!result.upsertedCount) return (await col.findOne({ _id: eventId }))!;
+  } else {
+    await col.insertOne(ev);
+  }
+  await enqueueWebhook(ev);
   return ev;
 }
 
@@ -25,6 +33,7 @@ const AGENT_NAMES = {
   risk: "Risk agent",
   ask: "Ask ShipIt",
   gemini: "Gemini",
+  matcher: "Partner matcher",
 } as const;
 export type AgentName = keyof typeof AGENT_NAMES;
 

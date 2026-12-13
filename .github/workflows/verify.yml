@@ -1,0 +1,40 @@
+name: Verify ShipIt
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DB: shipit_ci
+      SHIPIT_DISPATCH: 'off'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Require the database integration tests
+        run: |
+          pnpm test --reporter=default --reporter=json --outputFile.json=results.json
+          node -e 'const r = require("./results.json"); if (!r.numPassedTests || r.numPendingTests || r.numFailedTests) process.exit(1)'
+      - run: pnpm build

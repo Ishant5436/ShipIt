@@ -35,7 +35,7 @@ export async function loadFlowFacts(shipmentIds: string[], now = new Date()): Pr
       pendingApprovals: shipmentVersions.filter((v) => v.approval.status === "pending" && currentVersion.get(v.documentId) === v.version).length,
       tasks: tasks
         .filter((t) => t.shipmentId === s._id)
-        .map((t) => ({ id: t._id, title: t.title, assigneeRole: t.assigneeRole, status: t.status, dueAt: t.dueAt, milestoneKey: t.milestoneKey ?? null })),
+        .map((t) => ({ id: t._id, title: t.title, assigneeRole: t.assigneeRole, assigneeId: t.assigneeId, status: t.status, dueAt: t.dueAt, milestoneKey: t.milestoneKey ?? null })),
       issues: issues
         .filter((i) => i.shipmentId === s._id)
         .map((i) => ({
@@ -44,6 +44,7 @@ export async function loadFlowFacts(shipmentIds: string[], now = new Date()): Pr
           severity: i.severity,
           status: i.status,
           kind: i.kind,
+          against: i.against ?? null,
           proposalPending: i.proposedChange?.status === "pending",
           needsAuditorRecheck: needsAuditorRecheck(i),
         })),
@@ -61,7 +62,7 @@ export type InboxItem = NextAction & { shipmentId: string; code: string; title_:
  * The dashboard's "Your next steps": every actionable step for this user
  * across their active shipments, urgent first. "wait" entries are dropped.
  */
-export async function inboxFor(rows: Array<{ id: string; code: string; title: string; role: Role }>): Promise<InboxItem[]> {
+export async function inboxFor(rows: Array<{ id: string; code: string; title: string; role: Role }>, viewerId: string): Promise<InboxItem[]> {
   const facts = await loadFlowFacts(rows.map((r) => r.id));
   // NFR-07: action text can quote issue titles; scrub per the viewer's role on each shipment.
   const c = await cols();
@@ -74,7 +75,7 @@ export async function inboxFor(rows: Array<{ id: string; code: string; title: st
   for (const r of rows) {
     const f = facts.get(r.id);
     if (!f || f.status === "closed") continue;
-    for (const a of nextActions(r.role, f)) {
+    for (const a of nextActions(r.role, f, viewerId)) {
       if (a.kind === "wait" || a.kind === "done") continue;
       // Admins oversee every shipment: show them only what is urgent, not each exporter's routine to-dos.
       if (r.role === "admin" && !a.urgent) continue;

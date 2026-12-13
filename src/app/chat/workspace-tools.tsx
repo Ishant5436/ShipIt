@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 import { ArrowRight, ArrowUpRight, Clock3, ClipboardList, Files, History, LayoutGrid, Route, ScanSearch, Users, X } from "lucide-react";
 import { Activity } from "@/components/room/activity";
 import { AskBox } from "@/components/room/chat";
@@ -47,6 +47,9 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
 }) {
   const { room, now } = useRoom();
   const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (expanded && closeButton.current?.getClientRects().length) closeButton.current.focus();
+  }, [expanded, active]);
   const buttons = useRef<Partial<Record<WorkspaceTab, HTMLButtonElement>>>({});
   const openTasks = room.tasks.filter((task) => task.status === "open").length;
   const documents = room.documents.length;
@@ -74,7 +77,20 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
     onChange(tab);
     const button = buttons.current[tab];
     if (button?.getClientRects().length) button.focus();
-    else asideRef.current?.querySelector<HTMLButtonElement>('[data-tool-trigger="' + tab + '"]')?.focus();
+    else closeButton.current?.focus();
+  }
+
+  function openDocument(docId?: string) {
+    focusTab("documents");
+    requestAnimationFrame(() => {
+      const panel = document.getElementById(id + "-panel-documents");
+      const target = docId ? document.getElementById(`room-document-${docId}`) : null;
+      if (!panel || panel.hidden) return;
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "start" });
+      } else panel.scrollTop = 0;
+    });
   }
 
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>, tab: WorkspaceTab) {
@@ -111,8 +127,8 @@ export function WorkspaceTools({ id, asideRef, active, expanded, onChange, onOpe
     documents: <Documents workspace />,
     checks: (
       <div className="space-y-6">
-        <MismatchChecker />
-        {room.issues.length > 0 ? <IssuesPanel /> : null}
+        {active === "checks" && <MismatchChecker onOpen={openDocument} />}
+        <IssuesPanel />
       </div>
     ),
     tasks: <TasksPanel workspace />,

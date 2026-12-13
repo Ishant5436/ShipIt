@@ -61,7 +61,7 @@ export function ShareRoom() {
       ) : (
         <>
           <p className="text-sm leading-relaxed text-ink-2">
-            Create a code anyone with a ShipIt account can use to join this chat as a guest. Guests only see and send messages.
+            Create a code anyone with a ShipIt account can use to join this chat as a guest. Guests can chat and see document statuses and issue counts. Files and field values stay private.
           </p>
           <Button type="button" className="mt-3 shipit-chat-send" disabled={action.busy} onClick={() => void action.run("rotate", () => apiPost(`${base}/share-code`))}>
             {action.pending === "rotate" ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <KeyRound className="size-4" aria-hidden />}
@@ -81,7 +81,7 @@ export function ShareRoom() {
                   <p className="truncate text-sm font-medium text-ink">{g.name}</p>
                   <p className="truncate text-xs text-muted">{g.email}</p>
                 </div>
-                <span className="shrink-0 rounded-full bg-[#f3ede1] px-2 py-0.5 text-[11px] font-semibold text-[#1f6773]">Chat only</span>
+                <span className="shrink-0 rounded-full bg-[#f3ede1] px-2 py-0.5 text-[11px] font-semibold text-[#1f6773]">{g.accessRequested ? "Access requested" : "Guest"}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${g.name} from the chat`}

@@ -112,7 +112,7 @@ export function JoinRoomForm({ onJoined, autoFocus = false }: { onJoined?: () =>
         {busy ? "Joining..." : "Join as guest"}
       </button>
       <p className="text-center text-xs leading-relaxed text-[#50676f]">
-        Guests can read and send chat messages only. Documents, tasks, milestones and invoice values stay hidden.
+        Guests can chat and see document statuses and issue counts. Files and extracted values stay private.
       </p>
     </form>
   );

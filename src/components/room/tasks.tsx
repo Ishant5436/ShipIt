@@ -9,7 +9,7 @@ import { apiPost } from "./api";
 import { ErrorLine, useAction, useRoom } from "./room-context";
 import { Time, relTime } from "./time";
 
-const ASSIGNABLE = ["exporter", "forwarder", "cha", "transporter"] as const;
+const ASSIGNABLE = ["exporter", "forwarder", "cha", "transporter", "shipping_line", "warehouse"] as const;
 
 /** 03 / Tasks: open tasks first, with nudges and escalation shown, plus a small add form. */
 export function TasksPanel({ workspace = false }: { workspace?: boolean } = {}) {
@@ -21,7 +21,7 @@ export function TasksPanel({ workspace = false }: { workspace?: boolean } = {}) 
     <div>
       {workspace ? null : <SectionLabel index="03">Tasks</SectionLabel>}
       <div className={cx("space-y-3", !workspace && "mt-4")}>
-        {workspace ? <AddTask workspace /> : null}
+        {workspace && room.shipment.status === "active" ? <AddTask workspace /> : null}
         {open.length === 0 ? (
           <EmptyState title="No open tasks">Everything assigned is done.</EmptyState>
         ) : (
@@ -31,7 +31,7 @@ export function TasksPanel({ workspace = false }: { workspace?: boolean } = {}) 
             ))}
           </ul>
         )}
-        {workspace ? null : <AddTask workspace={false} />}
+        {workspace || room.shipment.status === "closed" ? null : <AddTask workspace={false} />}
         {done.length > 0 ? (
           <details>
             <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-ink-2 hover:text-brand">
@@ -73,6 +73,13 @@ function TaskRow({ task: t }: { task: RoomTask }) {
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
         <Pill tone="muted">{t.assigneeName ? `${t.assigneeName} - ${ROLE_LABEL[t.assigneeRole]}` : ROLE_LABEL[t.assigneeRole]}</Pill>
+        {t.acknowledgedAt && <span>Acknowledged by {t.acknowledgedBy} <Time iso={t.acknowledgedAt} /></span>}
+        {t.canAcknowledge && (
+          <Button variant="secondary" disabled={action.busy}
+            onClick={() => void action.run("ack", () => apiPost(`/api/shipments/${room.shipment.id}/tasks/${t.id}/acknowledge`))}>
+            Acknowledge
+          </Button>
+        )}
         {isOpen && t.dueAt ? (
           <span className={cx(overdue ? "rounded-full bg-[#fde3df] px-2 py-0.5 font-semibold text-[#9a2f2b]" : "text-muted")}>
             {overdue ? "Overdue: " : "Due "}

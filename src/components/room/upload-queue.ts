@@ -36,6 +36,7 @@ export function addToQueue(
   picked: File[],
   defaultType: DocType,
   makeId: () => string,
+  allowedTypes: readonly DocType[] = [],
 ): { queue: QueuedFile[]; dropped: number } {
   const seen = new Set(queue.map((q) => fingerprint(q.file)));
   const next = [...queue];
@@ -48,10 +49,15 @@ export function addToQueue(
     }
     seen.add(fingerprint(file));
     const problem = fileProblem(file);
+    // In a batch, prefill only unambiguous names and only for types the caller can upload.
+    const name = "_" + file.name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_";
+    const matches = picked.length > 1
+      ? allowedTypes.filter(t => t !== "other" && name.includes("_" + t + "_"))
+      : [];
     next.push({
       id: makeId(),
       file,
-      type: defaultType,
+      type: matches.length === 1 ? matches[0] : defaultType,
       status: problem ? "failed" : "ready",
       progress: 0,
       error: problem,

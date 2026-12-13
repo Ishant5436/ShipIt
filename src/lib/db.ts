@@ -1,4 +1,5 @@
 import { MongoClient, type Db, type Collection, type Document } from "mongodb";
+import type { Provider, ServiceRequest } from "./services";
 import { env } from "./env";
 import type {
   AuthToken,
@@ -55,12 +56,19 @@ export async function closeDb() {
   cache.ready = null;
 }
 
-type Counter = { _id: string; seq: number };
+type Counter = { _id: string; seq: number; documentId?: string };
 
 export async function cols() {
   const db = await getDb();
   const c = <T extends Document>(name: string) => db.collection<T>(name);
   return {
+    webhooks: c<Pick<AuditEvent, "_id" | "shipmentId" | "action" | "at"> & {
+      destination: string; attempts: number; nextAttempt: Date;
+    }>("webhook_queue"),
+    imports: c<{ _id: string; fingerprint: string; shipmentId: string; ready: boolean }>("shipment_imports"),
+    apiKeys: c<{ _id: string; hash: string; createdAt: Date }>("api_keys"),
+    providers: c<Provider>("providers"),
+    requests: c<ServiceRequest>("service_requests"),
     users: c<User>("users"),
     shipments: c<Shipment>("shipments"),
     members: c<ShipmentMember>("shipment_members"),
@@ -115,6 +123,11 @@ export async function ensureUniqueDocumentIndex(db: Db) {
 async function ensureIndexes(db: Db) {
   const idx = (name: string): Collection => db.collection(name);
   await Promise.all([
+    idx("webhook_queue").createIndex({ destination: 1, nextAttempt: 1 }),
+    idx("api_keys").createIndex({ hash: 1 }, { unique: true }),
+    idx("quotes").createIndex({ shipmentId: 1 }, { unique: true, partialFilterExpression: { status: "accepted" } }),
+    idx("service_requests").createIndex({ requester: 1, createdAt: -1 }),
+    idx("service_requests").createIndex({ "bids.providerId": 1, createdAt: -1 }),
     idx("users").createIndex({ email: 1 }, { unique: true }),
     idx("users").createIndex({ googleSub: 1 }, { unique: true, partialFilterExpression: { googleSub: { $type: "string" } } }),
     idx("shipments").createIndex({ code: 1 }, { unique: true }),
@@ -123,10 +136,15 @@ async function ensureIndexes(db: Db) {
     idx("shipment_members").createIndex({ userId: 1 }),
     idx("magic_links").createIndex({ tokenHash: 1 }, { unique: true }),
     ensureUniqueDocumentIndex(db),
+    idx("document_versions").createIndex({ shipmentId: 1, version: -1 }),
     idx("document_versions").createIndex({ documentId: 1, version: -1 }),
     idx("milestones").createIndex({ shipmentId: 1, order: 1 }, { unique: true }),
     idx("tasks").createIndex({ shipmentId: 1, status: 1, dueAt: 1 }),
     idx("issues").createIndex({ shipmentId: 1, status: 1 }),
+    // Only new, keyed findings participate. Historical and resolved issues remain intact.
+    idx("issues").createIndex({ shipmentId: 1, dedupeKey: 1 }, {
+      unique: true, partialFilterExpression: { status: "open", dedupeKey: { $type: "string" } },
+    }),
     idx("messages").createIndex({ shipmentId: 1, createdAt: 1 }),
     idx("audit_events").createIndex({ shipmentId: 1, at: -1 }),
     idx("outbox").createIndex({ createdAt: -1 }),

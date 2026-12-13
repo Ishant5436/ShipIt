@@ -20,8 +20,11 @@ export const DOC_UPLOADERS: Record<DocType, readonly Role[]> = {
   packing_list: ["exporter"],
   certificate_of_origin: ["exporter"],
   shipping_bill: ["cha"],
-  bill_of_lading: ["forwarder"],
-  other: ["exporter", "forwarder", "cha", "transporter"],
+  bill_of_lading: ["forwarder", "shipping_line"],
+  air_waybill: ["forwarder"],
+  road_waybill: ["transporter"],
+  shipping_instructions: ["exporter", "forwarder", "shipping_line"],
+  other: ["exporter", "forwarder", "cha", "transporter", "shipping_line", "warehouse"],
 };
 
 /* Reading a document again ------------------------------------------ */
@@ -72,6 +75,8 @@ export function uploadableTypes(role: Role): DocType[] {
 export const MILESTONE_DOC_GATES: Partial<Record<string, DocType>> = {
   customs_cleared: "shipping_bill",
   bl_issued: "bill_of_lading",
+  awb_issued: "air_waybill",
+  road_waybill_issued: "road_waybill",
 };
 
 /** Documents the exporter is expected to provide on every shipment. */
@@ -87,10 +92,10 @@ type DocumentGateState = {
   rejectedDocTypes?: readonly DocType[];
   /** Any open document mismatch: blocks customs clearance. */
   hasOpenMismatch?: boolean;
-  /** An open invoice vs bill of lading mismatch: blocks issuing the B/L. */
-  hasOpenBlMismatch?: boolean;
+  /** Open mismatch for the transport document required at this step. */
+  hasOpenTransportMismatch?: boolean;
 };
-type DocumentBlocker = { kind: "mismatch" | "bl_mismatch" } | { kind: "missing" | "rejected"; type: DocType };
+type DocumentBlocker = { kind: "mismatch" | "transport_mismatch" } | { kind: "missing" | "rejected"; type: DocType };
 
 export function typesWithRejectedCurrentVersion(
   documents: readonly Pick<DocumentRec, "_id" | "type" | "currentVersion">[],
@@ -106,9 +111,9 @@ export function needsAuditorRecheck(issue: Pick<Issue, "kind" | "source" | "fiel
 
 function documentBlocker(key: string, docTypesOnFile: readonly DocType[], state: DocumentGateState): DocumentBlocker | null {
   if (key === "customs_cleared" && state.hasOpenMismatch) return { kind: "mismatch" };
-  if (key === "bl_issued" && state.hasOpenBlMismatch) return { kind: "bl_mismatch" };
   const type = MILESTONE_DOC_GATES[key];
   if (!type) return null;
+  if (type !== "shipping_bill" && state.hasOpenTransportMismatch) return { kind: "transport_mismatch" };
   if (!docTypesOnFile.includes(type)) return { kind: "missing", type };
   if (state.rejectedDocTypes?.includes(type)) return { kind: "rejected", type };
   return null;
@@ -137,7 +142,7 @@ export function milestoneBlocker(
   if (next && next.key !== key) return `Waiting for "${next.label}" first`;
   const blocker = documentBlocker(key, docTypesOnFile, state);
   if (blocker?.kind === "mismatch") return "Resolve the document mismatch before clearing customs";
-  if (blocker?.kind === "bl_mismatch") return "Resolve the bill of lading mismatch with the invoice first";
+  if (blocker?.kind === "transport_mismatch") return `Resolve the ${DOC_LABEL[MILESTONE_DOC_GATES[key]!].toLowerCase()} mismatch with the invoice first`;
   if (blocker?.kind === "rejected") return `Replace the rejected ${DOC_LABEL[blocker.type]} first`;
   if (blocker?.kind === "missing") return `Needs the ${DOC_LABEL[blocker.type]} uploaded first`;
   return null;
@@ -153,11 +158,11 @@ export type FlowFacts = {
   docTypesOnFile: DocType[];
   rejectedDocTypes?: DocType[];
   pendingApprovals: number;
-  tasks: Array<{ id: string; title: string; assigneeRole: Role; status: "open" | "done"; dueAt: Date | null; milestoneKey?: string | null }>;
+  tasks: Array<{ id: string; title: string; assigneeRole: Role; assigneeId?: string | null; status: "open" | "done"; dueAt: Date | null; milestoneKey?: string | null }>;
   issues: Array<{ id: string; title: string; severity: "low" | "medium" | "high"; status: "open" | "resolved"; kind: string; proposalPending: boolean; needsAuditorRecheck?: boolean; against?: string | null }>;
   memberRoles: Role[];
   /** Freight quotes (status only; amounts never enter flow guidance). */
-  quotes?: Array<{ status: "open" | "accepted" | "declined"; validUntil: Date }>;
+  quotes?: Array<{ status: "open" | "accepted" | "declined"; validUntil: Date | null }>;
   now: Date;
 };
 
@@ -175,7 +180,7 @@ export type NextAction = {
 const PARTNER_ROLES: Role[] = ["forwarder", "cha", "transporter"];
 const MAX_ACTIONS = 4;
 
-export function nextActions(role: Role, f: FlowFacts): NextAction[] {
+export function nextActions(role: Role, f: FlowFacts, viewerId?: string): NextAction[] {
   if (f.status === "closed") {
     return [{ kind: "done", title: "Shipment closed", detail: "Every milestone is done. Nothing left to do here.", section: "timeline", urgent: false }];
   }
@@ -184,7 +189,8 @@ export function nextActions(role: Role, f: FlowFacts): NextAction[] {
   const next = nextPendingMilestone(f.milestones);
   const openMismatches = f.issues.filter((i) => i.status === "open" && i.kind === "document_mismatch");
   const mismatch = openMismatches[0];
-  const blMismatch = openMismatches.find((i) => i.against === "bill_of_lading");
+  const gate = next && MILESTONE_DOC_GATES[next.key];
+  const transportMismatch = gate && openMismatches.find(i => i.against === gate);
 
   // Shipment-level decisions only the exporter can take come first.
   if (boss) {
@@ -206,11 +212,13 @@ export function nextActions(role: Role, f: FlowFacts): NextAction[] {
   // A task that exists only to get my next milestone done is folded into
   // that milestone action below, so the same work is not listed twice.
   const myNextKey = next && next.ownerRole === role ? next.key : null;
-  const linked = f.tasks.find((t) => t.status === "open" && myNextKey !== null && t.milestoneKey === myNextKey);
+  const assigned = f.tasks.filter(t => t.status === "open" && t.assigneeRole === role &&
+    (!t.assigneeId || t.assigneeId === viewerId));
+  const linked = assigned.find(t => myNextKey !== null && t.milestoneKey === myNextKey);
 
   // My own open tasks, overdue first.
-  const mine = f.tasks
-    .filter((t) => t.status === "open" && t.assigneeRole === role && t !== linked)
+  const mine = assigned
+    .filter(t => t !== linked)
     .sort((a, b) => (a.dueAt?.getTime() ?? Infinity) - (b.dueAt?.getTime() ?? Infinity));
   for (const t of mine) {
     const overdue = t.dueAt !== null && t.dueAt < f.now;
@@ -229,12 +237,12 @@ export function nextActions(role: Role, f: FlowFacts): NextAction[] {
     const blocker = documentBlocker(next.key, f.docTypesOnFile, {
       rejectedDocTypes: f.rejectedDocTypes,
       hasOpenMismatch: Boolean(mismatch),
-      hasOpenBlMismatch: Boolean(blMismatch),
+      hasOpenTransportMismatch: Boolean(transportMismatch),
     });
     if (blocker?.kind === "mismatch") {
       out.unshift({ kind: "issue", title: "Hold customs clearance", detail: mismatch.title, section: "documents", urgent: true, ref: mismatch.id });
-    } else if (blocker?.kind === "bl_mismatch" && blMismatch) {
-      out.unshift({ kind: "issue", title: "Hold the bill of lading", detail: blMismatch.title, section: "documents", urgent: true, ref: blMismatch.id });
+    } else if (blocker?.kind === "transport_mismatch" && transportMismatch) {
+      out.unshift({ kind: "issue", title: `Hold the ${DOC_LABEL[gate!].toLowerCase()}`, detail: transportMismatch.title, section: "documents", urgent: true, ref: transportMismatch.id });
     } else if (blocker && "type" in blocker) {
       out.push({
         kind: "upload",
@@ -286,7 +294,7 @@ export function nextActions(role: Role, f: FlowFacts): NextAction[] {
   // Freight quotes run while "Booking confirmed" is still pending.
   const bookingPending = f.milestones.some((m) => m.key === "booking_confirmed" && m.status === "pending");
   if (bookingPending && f.quotes) {
-    const live = f.quotes.filter((q) => q.status === "open" && q.validUntil > f.now);
+    const live = f.quotes.filter((q) => q.status === "open" && q.validUntil && q.validUntil > f.now);
     const accepted = f.quotes.some((q) => q.status === "accepted");
     if (boss && !accepted && live.length > 0) {
       out.push({

@@ -135,7 +135,7 @@ async function supabaseLogin(email: string, password: string, ip: string): Promi
 /* Sign up                                                             */
 /* ------------------------------------------------------------------ */
 
-export const SIGNUP_ROLES = ["exporter", "forwarder", "cha", "transporter"] as const;
+export const SIGNUP_ROLES = ["exporter", "forwarder", "cha", "transporter", "shipping_line", "warehouse"] as const;
 export type SignupRole = (typeof SIGNUP_ROLES)[number];
 export const ACCOUNT_EXISTS_ERROR =
   "An account with this email already exists. If a shipment partner invited you, open the invite link they sent, or use Forgot password to set a password and sign in.";

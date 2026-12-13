@@ -23,6 +23,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const { id } = await params;
     const ctx = await requireMember(id);
+    if (ctx.shipment.status === "closed") throw new HttpError(409, "Cannot add tasks to a closed shipment");
     const body = await parseBody(req, Body);
     if (body.assigneeId) {
       const c = await cols();

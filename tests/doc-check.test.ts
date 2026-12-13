@@ -47,6 +47,45 @@ describe("checkDocuments", () => {
     expect(status(r, "invoice_value")).toBe("single");
   });
 
+  it("uses the Auditor's consignee, HS prefix and Incoterm rules", () => {
+    const a = doc("commercial_invoice", { consignee: "ACME  Trading", hs_code: "6302.31.10", incoterm: "FOB" });
+    const b = doc("packing_list", { consignee: " acme trading ", hs_code: "63023199", incoterm: "CIF" });
+    const result = checkDocuments([a, b], true);
+    expect(status(result, "consignee")).toBe("match");
+    expect(status(result, "hs_code")).toBe("match");
+    expect(status(result, "incoterm")).toBe("mismatch");
+    expect(result.checks.find(c => c.key === "incoterm")?.spread).toBeNull();
+    expect(status(checkDocuments([a, doc("packing_list", { hs_code: "630239" })], true), "hs_code")).toBe("mismatch");
+  });
+
+  it("reports the numeric range and keeps missing, invalid and restricted values out", () => {
+    const result = checkDocuments([invoice, packing, bl], false);
+    expect(result.checks.find(c => c.key === "gross_weight_kg")?.spread).toBe(70);
+    expect(result.checks.find(c => c.key === "invoice_value")?.cells).toEqual([]);
+    const invalid = doc("packing_list", { package_count: "N/A" as unknown as number, consignee: "  " });
+    expect(status(checkDocuments([invoice, invalid], true), "package_count")).toBe("single");
+    expect(status(checkDocuments([invoice, invalid], true), "consignee")).toBe("missing");
+  });
+
+  it("identifies misfiled sources and includes them only after confirmation", () => {
+    const misfiled = doc("shipping_bill", { package_count: 42 });
+    misfiled.versions[0].looksLike = "packing_list";
+    misfiled.versions[0].extractionStatus = "needs_review";
+    const result = checkDocuments([invoice, misfiled], true);
+    expect(result.excluded).toEqual([misfiled]);
+    expect(status(result, "package_count")).toBe("single");
+    misfiled.versions[0].extractionStatus = "done";
+    expect(status(checkDocuments([invoice, misfiled], true), "package_count")).toBe("mismatch");
+  });
+
+  it("excludes a rejected current version until replaced", () => {
+    const rejected = doc("bill_of_lading", { package_count: 120 });
+    rejected.versions[0].approval.status = "rejected";
+    const result = checkDocuments([invoice, rejected], true);
+    expect(result.excluded).toEqual([rejected]);
+    expect(status(result, "package_count")).toBe("single");
+  });
+
   it("clears once a corrected invoice version agrees", () => {
     const fixed = doc("commercial_invoice", { gross_weight_kg: 1180, net_weight_kg: 1130, package_count: 120, invoice_value: 48500 }, 2);
     const r = checkDocuments([fixed, packing, bl], true);
@@ -56,6 +95,17 @@ describe("checkDocuments", () => {
 
   it("hides invoice value from roles that may not see it", () => {
     expect(status(checkDocuments([invoice, packing], false), "invoice_value")).toBe("hidden");
+  });
+
+  it("compares shipping instructions but never treats pending or failed reads as matches", () => {
+    const instructions = doc("shipping_instructions", { package_count: 120 });
+    expect(status(checkDocuments([invoice, instructions], true), "package_count")).toBe("match");
+    for (const state of ["pending", "failed"] as const) {
+      instructions.versions[0].extractionStatus = state;
+      expect(status(checkDocuments([invoice, instructions], true), "package_count")).toBe("single");
+    }
+    instructions.currentVersion = 2;
+    expect(checkDocuments([invoice, instructions], true).sources).toHaveLength(1);
   });
 
   it("ignores documents outside the checked set", () => {

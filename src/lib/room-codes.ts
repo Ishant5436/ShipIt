@@ -116,7 +116,7 @@ export async function joinWithCode(user: User, session: Session, rawCode: unknow
     if (existing.removedAt && existing.codeId === found._id) {
       throw new HttpError(403, "You were removed from this room. Ask the exporter for a new code.");
     }
-    await c.guests.updateOne({ _id: existing._id }, { $set: { removedAt: null, removedBy: null, codeId: found._id, joinedAt: now } });
+    await c.guests.updateOne({ _id: existing._id }, { $unset: { accessRequestedAt: "" }, $set: { removedAt: null, removedBy: null, codeId: found._id, joinedAt: now } });
   } else {
     await c.guests.insertOne({ _id: newId(), shipmentId, userId: user._id, codeId: found._id, joinedAt: now, removedAt: null, removedBy: null });
   }

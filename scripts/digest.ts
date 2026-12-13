@@ -12,7 +12,7 @@ async function main() {
   const body: unknown = await res.json().catch(() => null);
   console.log(`POST ${appUrl}/api/cron/digest -> ${res.status}`);
   console.log(JSON.stringify(body, null, 2));
-  if (!res.ok) process.exitCode = 1;
+  if (!res.ok || !body || typeof body !== "object" || !("ok" in body) || body.ok !== true) process.exitCode = 1;
 }
 
 main().catch((err: unknown) => {

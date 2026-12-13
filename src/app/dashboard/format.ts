@@ -6,6 +6,8 @@ export const ROLE_SHORT: Record<Role, string> = {
   forwarder: "Forwarder",
   cha: "CHA",
   transporter: "Transporter",
+  shipping_line: "Shipping line",
+  warehouse: "Warehouse",
   admin: "Admin",
 };
 

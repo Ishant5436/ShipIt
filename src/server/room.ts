@@ -1,7 +1,7 @@
 import { formatCode, liveCode } from "@/lib/room-codes";
 import { z } from "zod";
 import { cols } from "@/lib/db";
-import { HttpError, canSee, redactShipment, redactVersion, scrubRestricted, type MemberContext } from "@/lib/access";
+import { HttpError, canSee, redactShipment, redactVersion, makeScrubber, type MemberContext } from "@/lib/access";
 import {
   DOC_LABEL,
   DOC_TYPES,
@@ -16,6 +16,7 @@ import {
   milestoneBlocker,
   needsAuditorRecheck,
   nextActions,
+  MILESTONE_DOC_GATES,
   rereadAllowed,
   typesWithRejectedCurrentVersion,
   uploadableTypes,
@@ -132,6 +133,8 @@ function auditSummary(action: string, d: Record<string, unknown>): string {
       return `read the fields of a document (${str(d, "status") || "done"})`;
     case "task.created":
       return `added task "${str(d, "title")}" for ${roleLabel(str(d, "assigneeRole"))}`;
+    case "task.acknowledged":
+      return `acknowledged task "${str(d, "title")}"`;
     case "task.done":
       return `completed task "${str(d, "title")}"`;
     case "agent.nudge":
@@ -175,6 +178,12 @@ const SEVERITY_RANK = { high: 0, medium: 1, low: 2 } as const;
 /* getRoom                                                             */
 /* ------------------------------------------------------------------ */
 
+export function roomRevision(ctx: MemberContext) {
+  // Legacy rooms can also short-circuit idle polls before their first new write.
+  return [ctx.shipment.roomRevision ?? ctx.shipment.updatedAt.getTime(), ctx.user._id,
+    ctx.role, ctx.session.sid ? "scoped" : "full"].join(".");
+}
+
 export async function getRoom(ctx: MemberContext) {
   const c = await cols();
   const shipmentId = ctx.shipment._id;
@@ -207,6 +216,7 @@ export async function getRoom(ctx: MemberContext) {
   for (const g of guestRows) wanted.add(g.userId);
   for (const t of taskRows) {
     wanted.add(t.createdBy);
+    if (t.acknowledgedBy) wanted.add(t.acknowledgedBy);
     if (t.assigneeId) wanted.add(t.assigneeId);
   }
   for (const i of issueRows) {
@@ -233,7 +243,7 @@ export async function getRoom(ctx: MemberContext) {
     for (const v of versionRows) keep(v.extracted_fields?.invoice_value);
   }
   if (!canSee(role, "freightRate")) keep(ctx.shipment.freightRate);
-  const scrub = (text: string): string => (hidden.length > 0 ? scrubRestricted(text, hidden) : text);
+  const scrub = makeScrubber(hidden);
 
   const pendingVersions = versionRows.filter((version) => version.approval.status === "pending");
   const pendingApprovals = countCurrentPendingApprovals(documentRows, pendingVersions).get(shipmentId) ?? 0;
@@ -315,10 +325,10 @@ export async function getRoom(ctx: MemberContext) {
       size: r.size,
       extractionStatus: r.extraction_status,
       /** Set when the file looks like another document type than it was uploaded as. */
-      looksLike: doc && wrongType(doc.type, r.detected_type) ? r.detected_type : null,
+      looksLike: r.extraction_status !== "done" && doc && wrongType(doc.type, r.detected_type) ? r.detected_type : null,
       /** "Read again" is offered: latest version, a read that needs review, failed or was cut off, and a role allowed to ask. */
       canReread:
-        !!doc && doc.currentVersion === r.version && canAskReread(role, doc.type) && rereadAllowed(r, now),
+        ctx.shipment.status === "active" && !!doc && doc.currentVersion === r.version && canAskReread(role, doc.type) && rereadAllowed(r, now),
       extracted,
       confidence: r.extraction_confidence,
       approval: {
@@ -332,6 +342,7 @@ export async function getRoom(ctx: MemberContext) {
     };
   }
   for (const v of versionRows) {
+    if (v.version > (docById.get(v.documentId)?.currentVersion ?? 0)) continue;
     const list = versionsByDoc.get(v.documentId) ?? [];
     list.push(toVersionView(v));
     versionsByDoc.set(v.documentId, list);
@@ -362,7 +373,10 @@ export async function getRoom(ctx: MemberContext) {
       createdByName: nameOf(t.createdBy),
       createdAt: isoReq(t.createdAt),
       completedAt: iso(t.completedAt),
-      canComplete: t.status === "open" && (isBoss || t.assigneeRole === role),
+      acknowledgedAt: iso(t.acknowledgedAt ?? null),
+      acknowledgedBy: nameOf(t.acknowledgedBy ?? null),
+      canAcknowledge: t.status === "open" && !t.acknowledgedAt && t.assigneeRole === role && (!t.assigneeId || t.assigneeId === ctx.user._id),
+      canComplete: t.status === "open" && (isBoss || (t.assigneeRole === role && (!t.assigneeId || t.assigneeId === ctx.user._id))),
     }))
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === "open" ? -1 : 1;
@@ -430,14 +444,14 @@ export async function getRoom(ctx: MemberContext) {
   const docTypesOnFile = documentRows.map((d) => d.type);
   const rejectedDocTypes = typesWithRejectedCurrentVersion(documentRows, versionRows);
   const hasOpenMismatch = issues.some((i) => i.status === "open" && i.kind === "document_mismatch");
-  const hasOpenBlMismatch = issueRows.some((i) => i.status === "open" && i.kind === "document_mismatch" && i.against === "bill_of_lading");
+  const mismatchedTypes = new Set<string | null | undefined>(issueRows.filter(i => i.status === "open" && i.kind === "document_mismatch").map(i => i.against));
   const flowFacts: FlowFacts = {
     status: ctx.shipment.status,
     milestones: milestoneRows,
     docTypesOnFile,
     rejectedDocTypes,
     pendingApprovals,
-    tasks: taskRows.map((t) => ({ id: t._id, title: t.title, assigneeRole: t.assigneeRole, status: t.status, dueAt: t.dueAt, milestoneKey: t.milestoneKey ?? null })),
+    tasks: taskRows.map((t) => ({ id: t._id, title: t.title, assigneeRole: t.assigneeRole, assigneeId: t.assigneeId, status: t.status, dueAt: t.dueAt, milestoneKey: t.milestoneKey ?? null })),
     issues: issueRows.map((i) => ({
       id: i._id,
       title: i.title,
@@ -464,8 +478,8 @@ export async function getRoom(ctx: MemberContext) {
         amount: q.amount,
         currency: q.currency,
         transitDays: q.transitDays,
-        validUntil: q.validUntil.toISOString(),
-        expired: q.status === "open" && q.validUntil.getTime() <= serverNowMs,
+        validUntil: q.validUntil?.toISOString() ?? null,
+        expired: q.status === "open" && (!q.validUntil || q.validUntil.getTime() <= serverNowMs),
         status: q.status,
         note: q.note,
         createdByName: nameOf(q.createdBy) ?? "Unknown",
@@ -505,15 +519,18 @@ export async function getRoom(ctx: MemberContext) {
   };
   for (const m of milestoneRows) {
     if (m.status !== "pending") continue;
-    const why = milestoneBlocker(role, m.key, milestoneRows, docTypesOnFile, { rejectedDocTypes, hasOpenMismatch, hasOpenBlMismatch });
+    const gate = MILESTONE_DOC_GATES[m.key];
+    const hasOpenTransportMismatch = !!gate && mismatchedTypes.has(gate);
+    const why = milestoneBlocker(role, m.key, milestoneRows, docTypesOnFile, { rejectedDocTypes, hasOpenMismatch, hasOpenTransportMismatch });
     if (why) blockers[m.key] = why;
   }
-  const actions = nextActions(role, flowFacts).map((a) => ({ ...a, title: scrub(a.title), detail: scrub(a.detail) }));
+  const actions = nextActions(role, flowFacts, ctx.user._id).map((a) => ({ ...a, title: scrub(a.title), detail: scrub(a.detail) }));
   // A partner who arrived by magic link and has no password yet is offered one.
   const isScoped = ctx.session.sid !== null;
   const hasPassword = isScoped ? Boolean(await c.credentials.findOne({ _id: ctx.user._id }, { projection: { _id: 1 } })) : true;
 
   return {
+    revision: roomRevision(ctx),
     serverNow: new Date().toISOString(),
     shipment,
     role,
@@ -536,7 +553,9 @@ export async function getRoom(ctx: MemberContext) {
           code: shareCodeRow ? formatCode(shareCodeRow.code) : null,
           expiresAt: shareCodeRow ? shareCodeRow.expiresAt.toISOString() : null,
           uses: shareCodeRow?.uses ?? 0,
-          guests: guestRows.map((g) => ({
+          guests: guestRows.filter(g => !memberRows.some(m => m.userId === g.userId)).map((g) => ({
+            accessRequested: !!g.accessRequestedAt,
+            org: users.get(g.userId)?.org ?? "",
             id: g._id,
             name: users.get(g.userId)?.name ?? "Guest",
             email: users.get(g.userId)?.email ?? "",
@@ -546,10 +565,10 @@ export async function getRoom(ctx: MemberContext) {
       : null,
         can: {
       canInvite: isBoss,
-      canApprove: isBoss,
+      canApprove: isBoss && s.status === "active",
       /** Quotes tab: visible to freight-rate roles; forwarders post while booking is open, the exporter accepts. */
       canSeeQuotes: canSee(role, "freightRate"),
-      canPostQuote: (role === "forwarder" || role === "admin") && bookingPending,
+      canPostQuote: (role === "forwarder" || role === "admin") && bookingPending && !acceptedQuote,
       canAcceptQuote: isBoss && bookingPending && !quoteRows.some((q) => q.status === "accepted"),
       canSeeInvoice: canSee(role, "invoiceValue"),
       canSeeFreight: canSee(role, "freightRate"),
@@ -558,7 +577,7 @@ export async function getRoom(ctx: MemberContext) {
       /** Why each other pending milestone cannot be marked yet, shown in the timeline. */
       blockers,
       /** Document types this role may upload. */
-      uploadTypes: uploadableTypes(role),
+      uploadTypes: s.status === "active" ? uploadableTypes(role) : [],
     },
   };
 }

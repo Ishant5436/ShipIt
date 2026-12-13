@@ -6,7 +6,7 @@ import { z } from "zod";
  * server components to client components and into URLs.
  */
 
-export const ROLES = ["exporter", "forwarder", "cha", "transporter", "admin"] as const;
+export const ROLES = ["exporter", "forwarder", "cha", "transporter", "shipping_line", "warehouse", "admin"] as const;
 export const Role = z.enum(ROLES);
 export type Role = z.infer<typeof Role>;
 
@@ -15,10 +15,12 @@ export const ROLE_LABEL: Record<Role, string> = {
   forwarder: "Freight forwarder",
   cha: "Customs broker (CHA)",
   transporter: "Transporter",
+  shipping_line: "Shipping line",
+  warehouse: "Warehouse",
   admin: "Admin",
 };
 
-/** The 8 fixed milestones (FR-07). Order matters: index = sequence. */
+/** Sea export milestones. Order matters: index = sequence. */
 export const MILESTONES = [
   { key: "created", label: "Shipment created", owner: "exporter" },
   { key: "booking_confirmed", label: "Booking confirmed", owner: "forwarder" },
@@ -31,12 +33,34 @@ export const MILESTONES = [
 ] as const satisfies ReadonlyArray<{ key: string; label: string; owner: Role }>;
 export type MilestoneKey = (typeof MILESTONES)[number]["key"];
 
+type Step = { key: string; label: string; owner: Role };
+
+export function milestonesForMode(mode: Shipment["mode"]): readonly Step[] {
+  if (mode === "sea") return MILESTONES;
+  const air = mode === "air";
+  return [
+    MILESTONES[0],
+    MILESTONES[1],
+    MILESTONES[2],
+    air ? { key: "airport_in", label: "Cargo received at airport", owner: "transporter" }
+        : { key: "depot_in", label: "Cargo received at dispatch depot", owner: "transporter" },
+    MILESTONES[4],
+    air ? { key: "awb_issued", label: "Air waybill issued", owner: "forwarder" }
+        : { key: "road_waybill_issued", label: "Road waybill issued", owner: "transporter" },
+    { key: "loaded", label: air ? "Loaded on aircraft" : "Loaded on truck", owner: air ? "forwarder" : "transporter" },
+    MILESTONES[7],
+  ];
+}
+
 export const DOC_TYPES = [
   "commercial_invoice",
   "packing_list",
   "shipping_bill",
   "bill_of_lading",
+  "air_waybill",
+  "road_waybill",
   "certificate_of_origin",
+  "shipping_instructions",
   "other",
 ] as const;
 export const DocType = z.enum(DOC_TYPES);
@@ -46,7 +70,10 @@ export const DOC_LABEL: Record<DocType, string> = {
   packing_list: "Packing list",
   shipping_bill: "Shipping bill",
   bill_of_lading: "Bill of lading",
+  air_waybill: "Air waybill",
+  road_waybill: "Road waybill",
   certificate_of_origin: "Certificate of origin",
+  shipping_instructions: "Shipping instructions",
   other: "Other",
 };
 
@@ -113,6 +140,7 @@ export const Shipment = z.object({
   etd: date, // estimated departure (vessel sailing)
   cutoff: date, // port gate-in / documentation cutoff
   status: z.enum(["active", "closed"]),
+  roomRevision: z.string().optional(),
   invoiceValue: z.number().nullable(), // NFR-07 restricted
   freightRate: z.number().nullable(), // NFR-07 restricted
   currency: z.string(),
@@ -218,6 +246,8 @@ export const Task = z.object({
   escalatedAt: date.nullable(),
   createdBy: z.string(), // user id or "agent:coordinator"
   createdAt: date,
+  acknowledgedBy: id.optional(),
+  acknowledgedAt: date.optional(),
   completedAt: date.nullable(),
 });
 export type Task = z.infer<typeof Task>;
@@ -240,6 +270,7 @@ export const Issue = z.object({
   title: z.string(),
   detail: z.string(),
   status: z.enum(["open", "resolved"]),
+  dedupeKey: z.string().optional(),
   source: z.string(), // "agent:auditor" or a user id
   /** AG-09: an agent may only *propose* a data change; the exporter approves it. */
   proposedChange: ProposedChange.nullable(),
@@ -247,7 +278,7 @@ export const Issue = z.object({
   /** For document mismatches: which extracted field disagrees (lets the Auditor close it when fixed). */
   field: z.string().nullable().optional(),
   /** For document mismatches: the document compared with the invoice. Missing on older issues, which mean the packing list. */
-  against: z.enum(["packing_list", "shipping_bill", "bill_of_lading"]).nullable().optional(),
+  against: z.enum(["packing_list", "shipping_bill", "bill_of_lading", "shipping_instructions", "air_waybill", "road_waybill"]).nullable().optional(),
   createdAt: date,
   resolvedAt: date.nullable(),
   resolvedBy: id.nullable(),
@@ -284,8 +315,10 @@ export const Quote = z.object({
   provider: z.string(),
   amount: z.number(),
   currency: z.string(),
-  transitDays: z.number().int(),
-  validUntil: date,
+  serviceRequestId: id.optional(),
+  // Older marketplace offers have no structured transit time or expiry.
+  transitDays: z.number().int().nullable(),
+  validUntil: date.nullable(),
   /** open -> accepted (one per shipment) or declined. Amounts are freight data (NFR-07). */
   status: z.enum(["open", "accepted", "declined"]),
   note: z.string().nullable(),
@@ -347,6 +380,7 @@ export const RoomGuest = z.object({
   userId: id,
   codeId: id,
   joinedAt: date,
+  accessRequestedAt: date.optional(),
   removedAt: date.nullable(),
   removedBy: id.nullable(),
 });
@@ -366,7 +400,7 @@ export const AuthToken = z.object({
 export type AuthToken = z.infer<typeof AuthToken>;
 
 /** In-app notifications (the bell). Text is redacted for the recipient's role before it is stored. */
-export const NOTIFICATION_KINDS = ["nudge", "escalation", "issue", "document", "turn", "milestone", "mention", "quote", "invite", "task"] as const;
+export const NOTIFICATION_KINDS = ["nudge", "escalation", "issue", "document", "turn", "milestone", "mention", "quote", "invite", "task", "service"] as const;
 export const Notification = z.object({
   _id: id,
   userId: id,

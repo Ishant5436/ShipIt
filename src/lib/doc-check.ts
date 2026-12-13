@@ -1,41 +1,18 @@
-import { WEIGHT_TOLERANCE_KG } from "@/agents/rules";
+import { COMPARED_WITH_INVOICE, NUMERIC_RULES, TEXT_RULES, fieldLabel } from "@/agents/rules";
 import type { DocType, ExtractedFieldKey } from "./types";
 import type { RoomDocument, RoomVersion } from "@/server/room";
 
-/**
- * Cross-document field check behind the chat's mismatch checker. Pure: it reads
- * the room's document views and returns, per field, each source's value and
- * whether the sources agree.
- */
+export const CHECKED_DOCS = ["commercial_invoice", ...COMPARED_WITH_INVOICE] as const;
 
-/** The documents the checker reads, in column order. */
-export const CHECKED_DOCS = ["commercial_invoice", "packing_list", "shipping_bill", "bill_of_lading"] as const satisfies readonly DocType[];
+type Rule = {
+  field: ExtractedFieldKey;
+  tolerance?: number;
+  key?: (text: string) => string;
+};
 
-/**
- * The fields compared across those documents. Numbers agree when they are
- * within `tolerance` of each other, the same rule the Document Auditor uses
- * (agents/rules.ts), so the checker and the auditor's issues never disagree.
- */
-export const CHECKED_FIELDS: Array<{ key: ExtractedFieldKey; label: string; unit?: string; restricted?: boolean; tolerance: number }> = [
-  { key: "gross_weight_kg", label: "Gross weight", unit: "kg", tolerance: WEIGHT_TOLERANCE_KG },
-  { key: "net_weight_kg", label: "Net weight", unit: "kg", tolerance: WEIGHT_TOLERANCE_KG },
-  { key: "package_count", label: "Package count", unit: "pkgs", tolerance: 0 },
-  { key: "invoice_value", label: "Invoice value", restricted: true, tolerance: 0.005 },
-];
-
-/** A value as a number, when it is one ("3,480" and "3480 kg" count); otherwise null. */
-function asNumber(v: string | number): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  const n = Number(v.replace(/,/g, "").replace(/[^\d.+-]/g, ""));
-  return v.trim() !== "" && Number.isFinite(n) ? n : null;
-}
-
-/** True when every value agrees: numbers within the tolerance, anything else as trimmed, case-blind text. */
-function valuesAgree(values: Array<string | number>, tolerance: number): boolean {
-  const nums = values.map(asNumber);
-  if (nums.every((n): n is number => n !== null)) return Math.max(...nums) - Math.min(...nums) <= tolerance + 1e-9;
-  return new Set(values.map((v) => String(v).trim().toLowerCase())).size <= 1;
-}
+// Reuse the Auditor's text normalization, HS prefix and weight tolerance.
+// Invoice value is a private, role-dependent extra comparison in the UI.
+const rules: readonly Rule[] = [...NUMERIC_RULES, ...TEXT_RULES, { field: "invoice_value", tolerance: 0.005 }];
 
 export type Source = { type: DocType; doc: RoomDocument; version: RoomVersion };
 export type Cell = { source: Source; value: string | number | null };
@@ -44,36 +21,66 @@ export type FieldCheck = {
   label: string;
   cells: Cell[];
   status: "match" | "mismatch" | "single" | "missing" | "hidden";
+  spread: number | null;
 };
 
-function currentVersion(doc: RoomDocument): RoomVersion | undefined {
-  return doc.versions.find((v) => v.version === doc.currentVersion) ?? doc.versions[0];
+function numericValue(raw: string | number): number | null {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  // Older reads may contain thousands separators and units. Never coerce blanks to zero.
+  const digits = raw.trim().replace(/\s*(kg|pkgs?)$/i, "");
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(digits)) return null;
+  const n = Number(digits.replaceAll(",", ""));
+  return Number.isFinite(n) ? n : null;
 }
 
-/** Compares each field across the latest version of every checked document. Pure, so it can be tested. */
-export function checkDocuments(documents: RoomDocument[], canSeeInvoice: boolean): { sources: Source[]; checks: FieldCheck[] } {
-  const sources: Source[] = [];
-  for (const type of CHECKED_DOCS) {
-    const doc = documents.find((d) => d.type === type);
-    const version = doc ? currentVersion(doc) : undefined;
-    // A file that looks like another type stays out until the exporter confirms it, as in the Auditor.
-    const misfiled = version?.looksLike && version.extractionStatus !== "done";
-    if (doc && version && !misfiled) sources.push({ type, doc, version });
-  }
+function compare(rule: Rule, sources: Source[], canSeeInvoice: boolean): FieldCheck {
+  const key = rule.field;
+  const label = fieldLabel(key);
+  if (key === "invoice_value" && !canSeeInvoice) return { key, label, status: "hidden", cells: [], spread: null };
 
-  const checks = CHECKED_FIELDS.map(({ key, label, restricted, tolerance }) => {
-    const cells: Cell[] = sources.map((source) => {
-      const raw = source.version.extracted?.[key];
-      return { source, value: raw === undefined || raw === null ? null : raw };
-    });
-    const present = cells.filter((c) => c.value !== null);
-    let status: FieldCheck["status"];
-    if (restricted && !canSeeInvoice) status = "hidden";
-    else if (present.length === 0) status = "missing";
-    else if (present.length === 1) status = "single";
-    else status = valuesAgree(present.map((c) => c.value as string | number), tolerance) ? "match" : "mismatch";
-    return { key, label, cells, status };
+  let count = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  let first: string | undefined;
+  let differs = false;
+  const cells = sources.map(source => {
+    const v = source.version;
+    const raw = v.extractionStatus === "done" || v.extractionStatus === "needs_review" ? v.extracted?.[key] : null;
+    let value: Cell["value"] = null;
+    if (raw != null && rule.key) {
+      const normalized = rule.key(String(raw));
+      if (normalized) {
+        first ??= normalized;
+        if (normalized !== first) differs = true;
+        value = String(raw).trim();
+      }
+    } else if (raw != null) {
+      value = numericValue(raw);
+      if (value !== null) {
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      }
+    }
+    if (value !== null) count++;
+    return { source, value };
   });
-  return { sources, checks };
+  const spread = rule.key || count < 2 ? null : max - min;
+  if (spread !== null && spread > (rule.tolerance ?? 0) + 1e-9) differs = true;
+  const status = count === 0 ? "missing" : count === 1 ? "single" : differs ? "mismatch" : "match";
+  return { key, label, status, cells, spread };
 }
 
+export function checkDocuments(documents: RoomDocument[], canSeeInvoice: boolean) {
+  const byType = new Map(documents.map(doc => [doc.type, doc]));
+  const sources: Source[] = [];
+  const excluded: RoomDocument[] = [];
+  for (const type of CHECKED_DOCS) {
+    const doc = byType.get(type);
+    if (!doc) continue;
+    const version = doc.versions.find(v => v.version === doc.currentVersion);
+    if (!version || version.approval.status === "rejected" || (version.looksLike && version.extractionStatus !== "done")) excluded.push(doc);
+    else sources.push({ type, doc, version });
+  }
+  const checks = rules.map(rule => compare(rule, sources, canSeeInvoice));
+  return { sources, checks, excluded };
+}

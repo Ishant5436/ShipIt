@@ -20,7 +20,7 @@ import {
 import { notifyMembers, notifyMentions } from "./notify";
 import {
   DOC_LABEL,
-  MILESTONES,
+  milestonesForMode,
   ROLE_LABEL,
   type Actor,
   type DocType,
@@ -61,6 +61,7 @@ export type AgentTrigger = {
     | "task.created"
     | "task.done"
     | "message.posted"
+    | "issue.flagged"
     | "issue.resolved"
     | "tick";
   ref?: string;
@@ -108,14 +109,16 @@ export type CreateShipmentInput = {
   currency: string;
 };
 
-export async function createShipment(creator: User, input: CreateShipmentInput, opts: { code?: string; now?: Date } = {}) {
+export async function createShipment(creator: User, input: CreateShipmentInput, opts: { code?: string; now?: Date; importId?: string } = {}) {
   const now = opts.now ?? new Date();
   const c = await cols();
-  const code = opts.code ?? (await nextShipmentCode(now));
+  const existing = opts.importId ? await c.shipments.findOne({ _id: opts.importId }) : null;
+  const code = existing?.code ?? opts.code ?? (await nextShipmentCode(now));
+  const template = milestonesForMode(input.mode);
   const initial = computeHealth({
     now,
     cutoff: input.cutoff,
-    nextMilestoneLabel: MILESTONES[1].label,
+    nextMilestoneLabel: template[1].label,
     nextMilestoneDueAt: null,
     overdueTasks: 0,
     escalatedTasks: 0,
@@ -124,8 +127,8 @@ export async function createShipment(creator: User, input: CreateShipmentInput, 
     pendingApprovals: 0,
     customsCleared: false,
   });
-  const shipment: Shipment = {
-    _id: newId(),
+  let shipment: Shipment = existing ?? {
+    _id: opts.importId ?? newId(),
     code,
     ...input,
     status: "active",
@@ -134,16 +137,21 @@ export async function createShipment(creator: User, input: CreateShipmentInput, 
     createdAt: now,
     updatedAt: now,
   };
-  await c.shipments.insertOne(shipment);
-  await c.members.insertOne({
+  if (opts.importId) {
+    shipment = (await c.shipments.findOneAndUpdate({ _id: opts.importId },
+      { $setOnInsert: shipment }, { upsert: true, returnDocument: "after" }))!;
+  } else {
+    await c.shipments.insertOne(shipment);
+  }
+  const member = {
     _id: newId(),
     shipmentId: shipment._id,
     userId: creator._id,
-    role: "exporter",
+    role: "exporter" as const,
     addedBy: creator._id,
-    createdAt: now,
-  });
-  const milestones: Milestone[] = MILESTONES.map((m, order) => ({
+    createdAt: shipment.createdAt,
+  };
+  const milestones: Milestone[] = template.map((m, order) => ({
     _id: newId(),
     shipmentId: shipment._id,
     key: m.key,
@@ -156,8 +164,18 @@ export async function createShipment(creator: User, input: CreateShipmentInput, 
     doneBy: order === 0 ? creator._id : null,
     note: null,
   }));
-  await c.milestones.insertMany(milestones);
-  await audit(shipment._id, userActor(creator), "shipment.created", { code });
+  if (opts.importId) {
+    // Resume incomplete writes without overwriting milestone progress.
+    await c.members.updateOne({ shipmentId: shipment._id, userId: creator._id }, { $setOnInsert: member }, { upsert: true });
+    await c.milestones.bulkWrite(milestones.map(m => ({ updateOne: {
+      filter: { shipmentId: shipment._id, order: m.order }, update: { $setOnInsert: m }, upsert: true,
+    } })));
+  } else {
+    await c.members.insertOne(member);
+    await c.milestones.insertMany(milestones);
+  }
+  await audit(shipment._id, userActor(creator), "shipment.created", { code: shipment.code },
+    opts.importId ? `shipment.created:${opts.importId}` : undefined);
   await publish(shipment._id, "shipment.created");
   dispatch(shipment._id, { kind: "shipment.created", actorId: creator._id });
   return shipment;
@@ -231,18 +249,18 @@ export async function completeMilestone(ctx: MemberContext, key: string, note: s
   if (m.status === "done") throw new HttpError(409, "Already done");
   // Order, ownership and document gates come from lib/flows (shared with the UI).
   const gate = MILESTONE_DOC_GATES[key];
-  const [docs, rejectedVersions, mismatch, blMismatch] = await Promise.all([
+  const [docs, rejectedVersions, mismatch, transportMismatch] = await Promise.all([
     gate ? c.documents.find({ shipmentId, type: gate }, { projection: { type: 1, currentVersion: 1 } }).toArray() : [],
     gate ? c.versions.find({ shipmentId, "approval.status": "rejected" }, { projection: { documentId: 1, version: 1, "approval.status": 1 } }).toArray() : [],
     key === "customs_cleared" ? c.issues.findOne({ shipmentId, status: "open", kind: "document_mismatch" }, { projection: { _id: 1 } }) : null,
-    key === "bl_issued"
-      ? c.issues.findOne({ shipmentId, status: "open", kind: "document_mismatch", against: "bill_of_lading" }, { projection: { _id: 1 } })
+    gate && gate !== "shipping_bill"
+      ? c.issues.findOne({ shipmentId, status: "open", kind: "document_mismatch", against: gate as Issue["against"] }, { projection: { _id: 1 } })
       : null,
   ]);
   const blocker = milestoneBlocker(ctx.role, key, all, docs.map((d) => d.type), {
     rejectedDocTypes: typesWithRejectedCurrentVersion(docs, rejectedVersions),
     hasOpenMismatch: mismatch !== null,
-    hasOpenBlMismatch: blMismatch !== null,
+    hasOpenTransportMismatch: transportMismatch !== null,
   });
   if (blocker) {
     const notTheirs = ctx.role !== m.ownerRole && ctx.role !== "exporter" && ctx.role !== "admin";
@@ -290,6 +308,10 @@ export async function completeMilestone(ctx: MemberContext, key: string, note: s
 /* Documents with versions (FR-09/10)                                  */
 /* ------------------------------------------------------------------ */
 
+function requireActive(shipment: Shipment) {
+  if (shipment.status === "closed") throw new HttpError(409, "Documents are read-only on a closed shipment");
+}
+
 export async function uploadDocument(
   ctx: MemberContext,
   input: {
@@ -300,6 +322,7 @@ export async function uploadDocument(
     extracted?: ExtractedFields | null; // seed data only; normally the Auditor extracts
   },
 ) {
+  requireActive(ctx.shipment);
   if (!canUpload(ctx.role, input.type)) {
     throw new HttpError(403, `The ${ROLE_LABEL[ctx.role]} cannot upload a ${DOC_LABEL[input.type]}`);
   }
@@ -308,30 +331,25 @@ export async function uploadDocument(
   const versionId = newId();
   const storageKey = storageKeyFor(ctx.shipment._id, versionId, input.fileName);
   await putObject(storageKey, input.bytes, input.mimeType);
-  // Take the next version number atomically: two uploads at the same moment get
-  // v2 and v3, never v2 twice. The first upload of a type creates the document.
-  const takeVersion = () =>
-    c.documents.findOneAndUpdate(
-      { shipmentId: ctx.shipment._id, type: input.type },
-      {
-        $inc: { currentVersion: 1 },
-        $set: { name: input.fileName, updatedAt: now },
-        $setOnInsert: { _id: newId(), shipmentId: ctx.shipment._id, type: input.type, uploadedBy: ctx.user._id, createdAt: now },
-      },
-      { upsert: true, returnDocument: "after" },
-    );
-  // Two first uploads of a type at once: the unique (shipmentId, type) index
-  // lets one create the document; the other hits it, and on retry takes v2.
-  const doc = await takeVersion().catch((err: unknown) => {
-    if ((err as { code?: number }).code === 11000) return takeVersion();
-    throw err;
-  });
-  if (!doc) throw new Error("Could not record the document");
-  const version = doc.currentVersion;
+  // Reserve the number separately. If inserting the version fails, the last
+  // complete version remains current. A retry can safely leave a gap.
+  const shipmentId = ctx.shipment._id;
+  const prior = await c.documents.findOne({ shipmentId, type: input.type },
+    { projection: { currentVersion: 1 } });
+  const reservation = await c.counters.findOneAndUpdate(
+    { _id: `document:${shipmentId}:${input.type}` },
+    [{ $set: {
+      documentId: { $ifNull: ["$documentId", prior?._id ?? newId()] },
+      seq: { $add: [{ $max: [{ $ifNull: ["$seq", 0] }, prior?.currentVersion ?? 0] }, 1] },
+    } }],
+    { upsert: true, returnDocument: "after" },
+  );
+  if (!reservation?.documentId) throw new Error("Could not allocate a document version");
+  const { documentId, seq: version } = reservation;
   const v: DocumentVersion = {
     _id: versionId,
-    documentId: doc._id,
-    shipmentId: ctx.shipment._id,
+    documentId,
+    shipmentId,
     version,
     storageKey,
     fileName: input.fileName,
@@ -346,6 +364,21 @@ export async function uploadDocument(
     createdAt: now,
   };
   await c.versions.insertOne(v);
+  // Concurrent uploads may finish in reverse order. Never move the pointer backwards.
+  const newer = { $lt: [{ $ifNull: ["$currentVersion", 0] }, version] };
+  const doc = await c.documents.findOneAndUpdate(
+    { _id: documentId },
+    [{ $set: {
+      shipmentId, type: input.type,
+      createdAt: { $ifNull: ["$createdAt", now] },
+      uploadedBy: { $ifNull: ["$uploadedBy", ctx.user._id] },
+      updatedAt: { $cond: [newer, now, "$updatedAt"] },
+      name: { $cond: [newer, { $literal: input.fileName }, "$name"] },
+      currentVersion: { $cond: [newer, version, "$currentVersion"] },
+    } }],
+    { upsert: true, returnDocument: "after" },
+  );
+  if (!doc) throw new Error("Could not publish the document");
   await touch(ctx.shipment._id);
   await audit(ctx.shipment._id, userActor(ctx.user), "document.uploaded", {
     documentId: doc._id,
@@ -363,11 +396,12 @@ export async function uploadDocument(
   }
   await publish(ctx.shipment._id, "document.uploaded", versionId);
   dispatch(ctx.shipment._id, { kind: "document.uploaded", ref: versionId, actorId: ctx.user._id });
-  return { document: { ...doc, currentVersion: version }, version: v };
+  return { document: doc, version: v };
 }
 
 /** FR-10: the exporter approves or rejects a document version. */
 export async function decideVersion(ctx: MemberContext, versionId: string, decision: "approved" | "rejected", note: string | null) {
+  requireActive(ctx.shipment);
   if (ctx.role !== "exporter" && ctx.role !== "admin") throw new HttpError(403, "Only the exporter approves documents");
   const c = await cols();
   const v = await c.versions.findOne({ _id: versionId, shipmentId: ctx.shipment._id });
@@ -411,6 +445,7 @@ export async function saveExtraction(
  * claim is atomic, so two clicks start one read.
  */
 export async function rereadVersion(ctx: MemberContext, versionId: string) {
+  requireActive(ctx.shipment);
   const c = await cols();
   const v = await c.versions.findOne({ _id: versionId, shipmentId: ctx.shipment._id });
   if (!v) throw new HttpError(404, "Version not found");
@@ -446,6 +481,7 @@ export async function rereadVersion(ctx: MemberContext, versionId: string) {
  * linked review task, and wakes the Auditor to compare documents again.
  */
 export async function reviewExtraction(ctx: MemberContext, versionId: string, input: ExtractedFields) {
+  requireActive(ctx.shipment);
   if (ctx.role !== "exporter" && ctx.role !== "admin") throw new HttpError(403, "Only the exporter can confirm document fields");
   const c = await cols();
   const v = await c.versions.findOne({ _id: versionId, shipmentId: ctx.shipment._id });
@@ -476,10 +512,13 @@ export async function reviewExtraction(ctx: MemberContext, versionId: string, in
 /* ------------------------------------------------------------------ */
 
 /** Quotes are collected while the booking is still open. */
-async function bookingOpen(shipmentId: string) {
+export async function bookingOpen(shipmentId: string) {
   const c = await cols();
-  const m = await c.milestones.findOne({ shipmentId, key: "booking_confirmed" }, { projection: { status: 1 } });
-  return m?.status === "pending";
+  const [m, accepted] = await Promise.all([
+    c.milestones.findOne({ shipmentId, key: "booking_confirmed" }, { projection: { status: 1 } }),
+    c.quotes.findOne({ shipmentId, status: "accepted" }, { projection: { _id: 1 } }),
+  ]);
+  return m?.status === "pending" && !accepted;
 }
 
 export async function postQuote(
@@ -487,7 +526,7 @@ export async function postQuote(
   input: { provider: string; amount: number; currency: string; transitDays: number; validUntil: Date; note: string | null },
 ) {
   if (ctx.role !== "forwarder" && ctx.role !== "admin") throw new HttpError(403, "Only the freight forwarder can quote");
-  if (!(await bookingOpen(ctx.shipment._id))) throw new HttpError(409, "Booking is already confirmed; quotes are closed");
+  if (!(await bookingOpen(ctx.shipment._id))) throw new HttpError(409, "Booking or pricing is complete. Quotes are closed.");
   if (input.validUntil <= new Date()) throw new HttpError(400, "The quote must be valid for some time");
   const c = await cols();
   const quote: Quote = {
@@ -522,21 +561,54 @@ export async function acceptQuote(ctx: MemberContext, quoteId: string) {
   if (ctx.role !== "exporter" && ctx.role !== "admin") throw new HttpError(403, "Only the exporter accepts quotes");
   const c = await cols();
   const now = new Date();
-  if (await c.quotes.findOne({ shipmentId: ctx.shipment._id, status: "accepted" })) {
-    throw new HttpError(409, "A quote is already accepted for this shipment");
+  if (!(await bookingOpen(ctx.shipment._id))) {
+    throw new HttpError(409, "Booking or pricing is complete");
   }
   // Atomic: only an open, unexpired quote can flip to accepted, once.
   const q = await c.quotes.findOneAndUpdate(
     { _id: quoteId, shipmentId: ctx.shipment._id, status: "open", validUntil: { $gt: now } },
     { $set: { status: "accepted", decidedAt: now } },
     { returnDocument: "after" },
-  );
+  ).catch(quoteConflict);
   if (!q) throw new HttpError(409, "This quote is no longer open or has expired");
+  return settleQuote(ctx, q);
+}
+
+function quoteConflict(error: unknown): never {
+  if ((error as { code?: number }).code === 11000) throw new HttpError(409, "A freight offer was already accepted");
+  throw error;
+}
+
+/** Both paths compete for the same unique accepted quote. Losing bids stay private. */
+export async function acceptServiceFreight(ctx: MemberContext, offer: Pick<Quote,
+  "provider" | "amount" | "currency" | "note" | "createdBy" | "transitDays" | "validUntil"> & { serviceRequestId: string }) {
+  const c = await cols();
+  const shipmentId = ctx.shipment._id;
+  const accepted = await c.quotes.findOne({ shipmentId, status: "accepted" });
+  if (accepted) {
+    if (accepted.serviceRequestId !== offer.serviceRequestId || accepted.createdBy !== offer.createdBy) {
+      throw new HttpError(409, "A freight offer was already accepted");
+    }
+    return settleQuote(ctx, accepted, true);
+  }
+  const now = new Date();
+  if (!(await bookingOpen(shipmentId)) || (offer.validUntil && offer.validUntil <= now)) {
+    throw new HttpError(409, "Booking closed or offer expired");
+  }
+  const q: Quote = { ...offer, _id: newId(), shipmentId, status: "accepted", createdAt: now, decidedAt: now };
+  await c.quotes.insertOne(q).catch(quoteConflict);
+  return settleQuote(ctx, q);
+}
+
+async function settleQuote(ctx: MemberContext, q: Quote, replay = false) {
+  const c = await cols();
+  const now = new Date();
   await c.quotes.updateMany(
     { shipmentId: ctx.shipment._id, status: "open", _id: { $ne: q._id } },
     { $set: { status: "declined", decidedAt: now } },
   );
   await c.shipments.updateOne({ _id: ctx.shipment._id }, { $set: { freightRate: q.amount, currency: q.currency, updatedAt: now } });
+  if (replay) return q;
   await audit(ctx.shipment._id, userActor(ctx.user), "quote.accepted", { quoteId: q._id, provider: q.provider, transitDays: q.transitDays });
   await notifyMembers(ctx.shipment._id, { userIds: [q.createdBy] }, {
     kind: "quote",
@@ -610,12 +682,27 @@ export async function createTask(
   return task;
 }
 
+export async function acknowledgeTask(ctx: MemberContext, taskId: string) {
+  const { tasks } = await cols();
+  const shipmentId = ctx.shipment._id;
+  const t = await tasks.findOneAndUpdate(
+    { _id: taskId, shipmentId, status: "open", assigneeRole: ctx.role,
+      $or: [{ assigneeId: null }, { assigneeId: ctx.user._id }], acknowledgedAt: { $exists: false } },
+    { $set: { acknowledgedBy: ctx.user._id, acknowledgedAt: new Date() } },
+  );
+  if (!t) throw new HttpError(409, "Only an assigned partner can acknowledge an unacknowledged open task");
+  await audit(shipmentId, userActor(ctx.user), "task.acknowledged", { taskId, title: t.title });
+  await notifyMembers(shipmentId, { userIds: [t.createdBy], roles: ["exporter"] },
+    { kind: "task", title: "Task acknowledged", body: `${ctx.user.name} acknowledged ${t.title}` }, ctx.user._id);
+  await publish(shipmentId, "task.acknowledged", taskId);
+}
+
 export async function completeTask(ctx: MemberContext, taskId: string) {
   const c = await cols();
   const t = await c.tasks.findOne({ _id: taskId, shipmentId: ctx.shipment._id });
   if (!t) throw new HttpError(404, "Task not found");
   if (t.status === "done") return t;
-  if (ctx.role !== t.assigneeRole && ctx.role !== "exporter" && ctx.role !== "admin") {
+  if ((ctx.role !== t.assigneeRole || (t.assigneeId && t.assigneeId !== ctx.user._id)) && ctx.role !== "exporter" && ctx.role !== "admin") {
     throw new HttpError(403, "Only the assignee or exporter can complete this task");
   }
   const now = new Date();
@@ -633,9 +720,9 @@ export async function recordNudge(shipmentId: string, actor: Actor, taskId: stri
   await c.tasks.updateOne({ _id: taskId, shipmentId }, { $inc: { nudge_count: 1 }, $set: { lastNudgedAt: now } });
   await postMessage(shipmentId, { type: "agent", id: actor.id, name: actor.name, role: null }, text);
   await audit(shipmentId, actor, "agent.nudge", { taskId, text });
-  const nudged = await c.tasks.findOne({ _id: taskId, shipmentId }, { projection: { title: 1, assigneeRole: 1 } });
+  const nudged = await c.tasks.findOne({ _id: taskId, shipmentId }, { projection: { title: 1, assigneeRole: 1, assigneeId: 1 } });
   if (nudged) {
-    await notifyMembers(shipmentId, { roles: [nudged.assigneeRole] }, { kind: "nudge", title: `Reminder: ${nudged.title}`, body: text });
+    await notifyMembers(shipmentId, nudged.assigneeId ? { userIds: [nudged.assigneeId] } : { roles: [nudged.assigneeRole] }, { kind: "nudge", title: `Reminder: ${nudged.title}`, body: text });
   }
 }
 
@@ -672,7 +759,11 @@ export async function postMessage(shipmentId: string, author: Message["author"],
 /* Issues and agent-proposed changes (FR-15, AG-09)                    */
 /* ------------------------------------------------------------------ */
 
-export async function flagIssue(
+export async function flagIssue(...args: Parameters<typeof flagIssueOnce>) {
+  return (await flagIssueOnce(...args)).issue;
+}
+
+export async function flagIssueOnce(
   shipmentId: string,
   actor: Actor,
   input: Pick<Issue, "kind" | "severity" | "title" | "detail"> & {
@@ -685,12 +776,14 @@ export async function flagIssue(
 ) {
   const c = await cols();
   // Agents run on every write; do not raise the same open issue twice.
-  const existing = await c.issues.findOne({ shipmentId, status: "open", title: input.title });
-  if (existing) return existing;
+  const existing = actor.type === "agent" && !input.dedupeKey
+    ? await c.issues.findOne({ shipmentId, status: "open", title: input.title }) : null;
+  if (existing) return { issue: existing, created: false };
   const issue: Issue = {
     _id: newId(),
     shipmentId,
     kind: input.kind,
+    ...(input.dedupeKey ? { dedupeKey: input.dedupeKey } : {}),
     severity: input.severity,
     title: input.title,
     detail: input.detail,
@@ -704,7 +797,14 @@ export async function flagIssue(
     resolvedAt: null,
     resolvedBy: null,
   };
-  await c.issues.insertOne(issue);
+  try {
+    await c.issues.insertOne(issue);
+  } catch (err) {
+    if (!input.dedupeKey || (err as { code?: number }).code !== 11000) throw err;
+    const duplicate = await c.issues.findOne({ shipmentId, status: "open", dedupeKey: input.dedupeKey });
+    if (!duplicate) throw err;
+    return { issue: duplicate, created: false };
+  }
   await audit(shipmentId, actor, "issue.flagged", { issueId: issue._id, title: issue.title, severity: issue.severity });
   await notifyMembers(
     shipmentId,
@@ -713,7 +813,7 @@ export async function flagIssue(
     actor.type === "user" ? actor.id : null,
   );
   await publish(shipmentId, "issue.flagged", issue._id);
-  return issue;
+  return { issue, created: true };
 }
 
 export async function resolveIssue(ctx: MemberContext, issueId: string) {

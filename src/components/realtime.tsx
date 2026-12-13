@@ -34,6 +34,22 @@ export function useRoomEvents(shipmentId: string, onEvent: (e: RoomEvent) => voi
         void sb.removeChannel(channel);
       };
     }
+    // Serverless instances do not share the in-process event bus.
+    if (process.env.NODE_ENV === "production") {
+      const catchUp = () => {
+        if (document.visibilityState === "visible") {
+          handler.current({ type: "refresh", shipmentId, at: new Date().toISOString() });
+        }
+      };
+      const interval = setInterval(catchUp, shipmentId === "*" || shipmentId.startsWith("user:") ? 15000 : 5000);
+      document.addEventListener("visibilitychange", catchUp);
+      window.addEventListener("online", catchUp);
+      return () => {
+        clearInterval(interval);
+        document.removeEventListener("visibilitychange", catchUp);
+        window.removeEventListener("online", catchUp);
+      };
+    }
     const es = new EventSource(`/api/events?shipment=${encodeURIComponent(shipmentId)}`);
     es.onmessage = (m) => {
       try {

@@ -90,21 +90,28 @@ export function redactVersion(v: DocumentVersion, role: Role): DocumentVersion {
  * restricted numbers in any common format (12500, 12,500, 12500.00).
  */
 export function scrubRestricted(text: string, values: Array<number | null | undefined>): string {
-  let out = text;
-  for (const v of values) {
-    if (v === null || v === undefined || !Number.isFinite(v)) continue;
-    const forms = new Set([
-      String(v),
-      v.toFixed(2),
-      v.toLocaleString("en-US"),
-      v.toLocaleString("en-US", { minimumFractionDigits: 2 }),
-      v.toLocaleString("en-IN"),
-    ]);
-    for (const f of [...forms].sort((a, b) => b.length - a.length)) {
-      out = out.split(f).join("[restricted]");
-    }
+  return makeScrubber(values)(text);
+}
+
+/** Compile currency spellings once per room snapshot, including historical values. */
+export function makeScrubber(values: Array<number | null | undefined>) {
+  const forms = new Set<string>();
+  for (const v of new Set(values)) {
+    if (v == null || !Number.isFinite(v)) continue;
+    forms.add(String(v));
+    forms.add(v.toFixed(2));
+    forms.add(v.toLocaleString("en-US"));
+    forms.add(v.toLocaleString("en-US", { minimumFractionDigits: 2 }));
+    forms.add(v.toLocaleString("en-IN"));
   }
-  return out;
+  const ordered = [...forms].sort((a, b) => b.length - a.length);
+  return (text: string) => {
+    let out = text;
+    for (const form of ordered) {
+      if (out.includes(form)) out = out.split(form).join("[restricted]");
+    }
+    return out;
+  };
 }
 
 /**

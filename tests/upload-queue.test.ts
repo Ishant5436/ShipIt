@@ -50,6 +50,14 @@ describe("upload queue", () => {
     expect(repeatedTypes(queue)).toEqual(["packing_list"]);
   });
 
+  it("prefills permitted batch types without overriding a single selection", () => {
+    const files = [pdf("commercial-invoice.pdf"), pdf("Packing List_123.pdf"), pdf("shipping-bill.pdf")];
+    const allowed = ["commercial_invoice", "packing_list", "other"] as const;
+    expect(addToQueue([], files, "other", id, allowed).queue.map(f => f.type))
+      .toEqual(["commercial_invoice", "packing_list", "other"]);
+    expect(addToQueue([], [files[0]], "other", id, allowed).queue[0].type).toBe("other");
+  });
+
   it("rejects empty files", () => {
     expect(fileProblem(pdf("empty.pdf", 0))).toBe("The file is empty.");
   });

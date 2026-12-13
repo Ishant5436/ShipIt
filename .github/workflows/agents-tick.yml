@@ -19,4 +19,5 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -fsS -X POST "$APP_URL/api/agents/tick" -H "Authorization: Bearer $CRON_SECRET"
+          set -o pipefail
+          curl -fsS -X POST "$APP_URL/api/agents/tick" -H "Authorization: Bearer $CRON_SECRET" | tee /dev/stderr | jq -e '.ok == true'

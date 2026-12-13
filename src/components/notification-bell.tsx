@@ -42,7 +42,7 @@ export function NotificationBell({ userId }: { userId: string }) {
       cancelled = true;
     };
   }, []);
-  useRoomEvents(`user:${userId}`, () => void load());
+  useRoomEvents(`user:${userId}`, () => void load().catch(() => undefined));
 
   useEffect(() => {
     if (!open) return;

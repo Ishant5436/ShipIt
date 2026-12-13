@@ -242,6 +242,7 @@
 .shipit-tool-tab, .shipit-tool-shortcut { color: #2b4652; }
 .shipit-tool-tab:hover, .shipit-tool-shortcut:hover { background: var(--chat-sand); }
 
+.shipit-tool-tab[aria-pressed="true"],
 .shipit-tool-tab[aria-selected="true"],
 .shipit-tool-shortcut[aria-expanded="true"] {
   background: var(--chat-ink);
@@ -251,7 +252,17 @@
 .shipit-tool-badge { background: var(--chat-sand); color: var(--chat-ink); }
 .shipit-tool-tab[aria-selected="true"] .shipit-tool-badge { background: var(--chat-teal); color: #fff; }
 .shipit-tool-badge[data-alert="true"] { background: #f8e2de; color: #9a2f2b; }
-.shipit-tool-content { max-height: min(34dvh, 22rem); }
+@media (max-width: 63.999rem) {
+  .shipit-tool-content {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: var(--chat-ivory, #faf8f3);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+.shipit-tool-panel { overflow-wrap: anywhere; }
+.shipit-tool-panel :is(input, select, textarea) { min-width: 0; max-width: 100%; }
 
 .shipit-chat :where(button, a, input, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--chat-teal);

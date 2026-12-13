@@ -45,6 +45,8 @@ const PEOPLE: Array<Omit<User, "_id" | "createdAt">> = [
   { name: "Farhan Shaikh", email: "farhan@bluewave.in", org: "BlueWave Logistics", role: "forwarder", phone: "+91 98200 22222" },
   { name: "Kavita Rao", email: "kavita@raocustoms.in", org: "Rao Customs Brokers", role: "cha", phone: "+91 98200 33333" },
   { name: "Ravi Kumar", email: "ravi@kumartransport.in", org: "Kumar Transport", role: "transporter", phone: "+91 98200 44444" },
+  { name: "Mira Rao", email: "mira@carrier.example", org: "West Coast Lines", role: "shipping_line" },
+  { name: "Arun Roy", email: "arun@storage.example", org: "Harbour Storage", role: "warehouse" },
   { name: "ShipIt Admin", email: "admin@shipit.dev", org: "ShipIt", role: "admin" },
 ];
 
@@ -110,6 +112,12 @@ async function main() {
     const u: User = { _id: newId(), createdAt: now, ...p };
     await c.users.insertOne(u);
     users[p.role] = u;
+    if (p.role !== "admin" && p.role !== "exporter") {
+      await c.providers.insertOne({
+        _id: u._id, role: p.role, org: p.org, verified: p.role !== "warehouse",
+        coverage: "Mundra, Nhava Sheva, Dubai", modes: ["sea", "road"], specialties: "Textiles and containers",
+      });
+    }
   }
   const { exporter: asha, forwarder: farhan, cha: kavita, transporter: ravi } = users;
 

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { runAgents } from "@/agents";
 import { cols } from "@/lib/db";
+import { retryWebhooks } from "@/lib/webhook";
 import { secret } from "@/lib/env";
 
 /**
@@ -24,6 +25,7 @@ async function tick(req: Request): Promise<Response> {
   if (!authorized(req)) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
   const started = Date.now();
+  await retryWebhooks();
   const { shipments } = await cols();
   const active = await shipments
     .find({ status: "active" }, { projection: { _id: 1 } })
@@ -44,7 +46,7 @@ async function tick(req: Request): Promise<Response> {
   }
 
   return Response.json({
-    ok: failed === 0,
+    ok: failed === 0 && ran === active.length,
     shipments: ran,
     total: active.length,
     failed,

@@ -36,10 +36,10 @@ function facts(over: Partial<FlowFacts> = {}): FlowFacts {
 
 describe("document upload rights", () => {
   it("gives each role only its own documents, and everyone 'other'", () => {
-    expect(uploadableTypes("exporter")).toEqual(["commercial_invoice", "packing_list", "certificate_of_origin", "other"]);
-    expect(uploadableTypes("forwarder")).toEqual(["bill_of_lading", "other"]);
+    expect(uploadableTypes("exporter")).toEqual(["commercial_invoice", "packing_list", "certificate_of_origin", "shipping_instructions", "other"]);
+    expect(uploadableTypes("forwarder")).toEqual(["bill_of_lading", "air_waybill", "shipping_instructions", "other"]);
     expect(uploadableTypes("cha")).toEqual(["shipping_bill", "other"]);
-    expect(uploadableTypes("transporter")).toEqual(["other"]);
+    expect(uploadableTypes("transporter")).toEqual(["road_waybill", "other"]);
     expect(canUpload("transporter", "commercial_invoice")).toBe(false);
     expect(canUpload("admin", "bill_of_lading")).toBe(true);
   });
@@ -141,8 +141,8 @@ describe("next actions per actor", () => {
 
   it("forwarder: an open invoice vs bill of lading mismatch holds the B/L, a packing list one does not", () => {
     const docs: DocType[] = ["commercial_invoice", "packing_list", "shipping_bill", "bill_of_lading"];
-    expect(milestoneBlocker("forwarder", "bl_issued", milestones(6), docs, { hasOpenBlMismatch: true })).toMatch(/bill of lading mismatch/);
-    expect(milestoneBlocker("exporter", "bl_issued", milestones(6), docs, { hasOpenBlMismatch: true })).toMatch(/bill of lading mismatch/);
+    expect(milestoneBlocker("forwarder", "bl_issued", milestones(6), docs, { hasOpenTransportMismatch: true })).toMatch(/bill of lading mismatch/);
+    expect(milestoneBlocker("exporter", "bl_issued", milestones(6), docs, { hasOpenTransportMismatch: true })).toMatch(/bill of lading mismatch/);
     expect(milestoneBlocker("forwarder", "bl_issued", milestones(6), docs, { hasOpenMismatch: true })).toBeNull();
     expect(milestoneBlocker("forwarder", "bl_issued", milestones(6), docs)).toBeNull();
 

@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth";
 import { cols } from "@/lib/db";
 import { ROLE_LABEL } from "@/lib/types";
 import { UnlockButton } from "./unlock-button";
+import { ProviderReviews } from "./provider-reviews";
 import { NotificationBell } from "@/components/notification-bell";
 
 export const dynamic = "force-dynamic";
@@ -23,11 +24,12 @@ export default async function AdminPage() {
   const c = await cols();
   const now = new Date();
   const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const [users, creds, failures, agentErrors] = await Promise.all([
+  const [users, creds, failures, agentErrors, providers] = await Promise.all([
     c.users.find({}, { projection: { name: 1, email: 1, org: 1, role: 1 } }).sort({ role: 1, name: 1 }).toArray(),
     c.credentials.find({}, { projection: { lockedUntil: 1, failedCount: 1, lastLoginAt: 1 } }).toArray(),
     c.audit.find({ action: "auth.login.failure", at: { $gte: since } }).sort({ at: -1 }).limit(200).toArray(),
     c.audit.find({ action: "agent.error" }).sort({ at: -1 }).limit(15).toArray(),
+    c.providers.find().sort({ verified: 1, revoked: 1, org: 1 }).toArray(),
   ]);
   const credBy = new Map(creds.map((x) => [x._id, x]));
   const locked = users.filter((u) => {
@@ -60,6 +62,7 @@ export default async function AdminPage() {
         <Display className="mt-4">
           Keep every actor <Accent>moving.</Accent>
         </Display>
+        <ProviderReviews providers={providers} />
 
         <div className="mt-8 grid gap-5 lg:grid-cols-2">
           <Card>

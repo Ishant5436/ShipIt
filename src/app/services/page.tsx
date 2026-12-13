@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { AppBar, ButtonLink, Display } from "@/components/ui";
 import { getSessionUser } from "@/lib/auth";
 import { cols } from "@/lib/db";
-import { requestView } from "@/lib/services";
+import { MAX_BIDS, rankProviders, requestView } from "@/lib/services";
 import { directory } from "@/server/services";
 import { listShipmentsFor } from "../dashboard/data";
 import { LiveRefresh } from "../dashboard/live-refresh";
@@ -32,6 +32,22 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
   const active = new Set(activeIds);
   const pricing = new Set(pendingIds);
   for (const id of acceptedIds) pricing.delete(id);
+  const available = (r: typeof requests[number]) => active.has(r.shipmentId) && (r.service !== "freight" || pricing.has(r.shipmentId));
+  // Partners each open request of mine can still invite, ranked for that request's shipment.
+  const openOwn = requests.filter(r => r.requester === user._id && !r.winner && !r.cancelledAt && available(r) && r.bids.length < MAX_BIDS);
+  const shipments = new Map((await c.shipments.find({ _id: { $in: [...new Set(openOwn.map(r => r.shipmentId))] } }).toArray()).map(s => [s._id, s]));
+  const directories = new Map<string, Awaited<ReturnType<typeof directory>>>();
+  const invitable = new Map<string, { id: string; org: string; verified: boolean }[]>();
+  for (const r of openOwn) {
+    const shipment = shipments.get(r.shipmentId);
+    if (!shipment) continue;
+    if (!directories.has(r.shipmentId)) directories.set(r.shipmentId, await directory(r.shipmentId));
+    const invited = new Set(r.bids.map(b => b.providerId));
+    invitable.set(r._id, rankProviders(directories.get(r.shipmentId)!, r.service, shipment)
+      .filter(p => p._id !== user._id && !invited.has(p._id))
+      .slice(0, MAX_BIDS - r.bids.length)
+      .map(p => ({ id: p._id, org: p.org, verified: p.verified })));
+  }
   return (
     <>
       <AppBar left={<ButtonLink variant="secondary" href="/dashboard">Dashboard</ButtonLink>} />
@@ -39,7 +55,10 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
       <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
         <Display>Service partners</Display>
         <Marketplace serverNow={new Date().toISOString()} key={lane?.id} role={user.role} org={user.org} userId={user._id} providers={providers}
-          lanes={lanes} lane={lane} requests={requests.flatMap(r => requestView(r, user._id, !active.has(r.shipmentId) || (r.service === "freight" && !pricing.has(r.shipmentId))) ?? [])} />
+          lanes={lanes} lane={lane} requests={requests.flatMap(r => {
+            const view = requestView(r, user._id, !available(r));
+            return view ? [{ ...view, invitable: invitable.get(r._id) ?? [] }] : [];
+          })} />
       </main>
     </>
   );

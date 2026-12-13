@@ -6,7 +6,7 @@ import { cols, newId } from "@/lib/db";
 import { userChannel } from "@/lib/notify";
 import { acceptServiceFreight, bookingOpen, dispatch, userActor } from "@/lib/ops";
 import { publish } from "@/lib/realtime";
-import { providerRoles, rankProviders, serviceRole, services, type Provider, type ProviderRole, type ServiceAction, type ServiceRequest } from "@/lib/services";
+import { finalBid, MAX_BIDS, modeError, providerRoles, rankProviders, serviceRole, services, type Bid, type Provider, type ProviderRole, type ServiceAction, type ServiceRequest } from "@/lib/services";
 import type { User } from "@/lib/types";
 
 export async function directory(shipmentId?: string) {
@@ -30,12 +30,12 @@ export async function directory(shipmentId?: string) {
   return eligible;
 }
 
-async function alertUsers(ids: string[], title: string, body: string) {
+async function alertUsers(ids: string[], title: string, body: string, href = "/services#requests") {
   const c = await cols();
   try {
     const alerts = ids.map(userId => ({
       _id: newId(), userId, shipmentId: null, kind: "service" as const, title, body,
-      href: "/services#requests", readAt: null, createdAt: new Date(),
+      href, readAt: null, createdAt: new Date(),
     }));
     await c.notifications.insertMany(alerts);
     await Promise.all(alerts.map(a => publish(userChannel(a.userId), "notification", a._id)));
@@ -51,10 +51,19 @@ export async function handleService(user: User, input: Action) {
   if (input.action === "list") {
     const role = providerRoles.find(r => r === user.role);
     if (!role) throw new HttpError(403, "Only providers can list a service");
-    const { modes, coverage, specialties } = input;
-    const profile: Provider = { _id: user._id, org: user.org, role, modes, coverage, specialties, verified: false };
+    const { coverage, specialties } = input;
+    const modes = [...new Set(input.modes)].sort();
+    const invalid = modeError(role, modes);
+    if (invalid) throw new HttpError(400, invalid);
+    const org = user.org.trim() || user.name;
+    const current = await c.providers.findOne({ _id: user._id });
+    if (current && current.org === org && current.role === role && current.coverage === coverage &&
+        current.specialties === specialties && [...current.modes].sort().join() === modes.join()) {
+      return { message: "Listing unchanged. Your verification status is unchanged." };
+    }
+    const profile: Provider = { _id: user._id, org, role, modes, coverage, specialties, verified: false, revision: newId() };
     await c.providers.replaceOne({ _id: user._id }, profile, { upsert: true });
-    return { message: "Profile published for review." };
+    return { message: "Listing published. An admin can now verify it." };
   }
   if (input.action === "unlist") {
     await c.providers.deleteOne({ _id: user._id });
@@ -62,10 +71,20 @@ export async function handleService(user: User, input: Action) {
   }
   if (input.action === "verify") {
     if (user.role !== "admin") throw new HttpError(403, "Admin verification required");
-    const result = await c.providers.updateOne({ _id: input.providerId }, { $set: { verified: input.verified } });
-    if (!result.matchedCount) throw new HttpError(404, "Provider no longer listed");
-    await audit(null, actor, "provider.verification", { providerId: input.providerId, verified: input.verified });
-    return { message: "Verification updated." };
+    // Older listings have no revision. A review of one must never approve a replacement.
+    const result = await c.providers.updateOne({
+      _id: input.providerId, revision: input.revision ?? { $exists: false }, verified: !input.verified,
+    }, { $set: { verified: input.verified, revoked: !input.verified } });
+    if (!result.matchedCount) {
+      if (!await c.providers.findOne({ _id: input.providerId }, { projection: { _id: 1 } })) {
+        throw new HttpError(404, "Provider no longer listed.");
+      }
+      throw new HttpError(409, "The listing changed. Review the latest details before trying again.");
+    }
+    await audit(null, actor, "provider.verification", { providerId: input.providerId, verified: input.verified, revision: input.revision ?? null });
+    const message = input.verified ? "Listing verified" : "Verification revoked";
+    await alertUsers([input.providerId], message, "An administrator updated your service listing.", "/services#my-listing");
+    return { message };
   }
   if (input.action === "match" || input.action === "request") {
     const { shipmentId, service } = input;
@@ -109,14 +128,57 @@ export async function handleService(user: User, input: Action) {
   const request = await c.requests.findOne({ _id: input.id });
   if (!request) throw new HttpError(404, "Request unavailable");
   const { shipmentId, service, requester, bids } = request;
+  const live = { _id: request._id, winner: null, cancelledAt: null };
+  const openBids = () => bids.filter(b => !finalBid(b)).map(b => b.providerId);
+
+  if (input.action === "cancel") {
+    if (requester !== user._id) throw new HttpError(403, "Only the requester can cancel this request");
+    if (request.winner) throw new HttpError(409, "An offer has already been accepted");
+    const done = await c.requests.updateOne(live, { $set: { cancelledAt: new Date() } });
+    if (!done.modifiedCount) throw new HttpError(409, "This request is already closed");
+    await audit(shipmentId, actor, "service.cancelled", { service });
+    await alertUsers(openBids(), services[service], "The requester cancelled this request.");
+    return { message: "Request cancelled. Partners were told." };
+  }
+
+  if (input.action === "invite") {
+    if (requester !== user._id) throw new HttpError(403, "Only the requester can invite partners");
+    const { shipment } = await requireMember(shipmentId, ["exporter"]);
+    if (shipment.status !== "active") throw new HttpError(409, "Shipment closed");
+    if (service === "freight" && !(await bookingOpen(shipmentId))) {
+      throw new HttpError(409, "Booking or pricing is complete for this shipment");
+    }
+    if (request.winner || request.cancelledAt) throw new HttpError(409, "This request is closed");
+    const invited = new Set(bids.map(b => b.providerId));
+    const wanted = [...new Set(input.providers)];
+    if (wanted.some(id => invited.has(id))) throw new HttpError(409, "A selected partner is already invited");
+    if (bids.length + wanted.length > MAX_BIDS) throw new HttpError(400, `A request can include at most ${MAX_BIDS} partners`);
+    const added = rankProviders(await directory(shipmentId), service, shipment)
+      .filter(p => p._id !== user._id && wanted.includes(p._id))
+      .map(p => ({ providerId: p._id, org: p.org, status: "invited" as const }));
+    if (added.length !== wanted.length) throw new HttpError(400, "Select distinct eligible providers");
+    // The guards repeat inside the update so two concurrent invites cannot pass MAX_BIDS or add a partner twice.
+    const done = await c.requests.updateOne({
+      ...live, "bids.providerId": { $nin: wanted }, [`bids.${MAX_BIDS - wanted.length}`]: { $exists: false },
+    }, { $push: { bids: { $each: added } } });
+    if (!done.modifiedCount) throw new HttpError(409, "The request changed. Reload and try again.");
+    await audit(shipmentId, actor, "service.invited", { service, count: added.length });
+    await alertUsers(wanted, services[service], "You have a new request for a quote.");
+    return { message: `Invited ${added.map(p => p.org).join(", ")}.` };
+  }
+
   if (input.action === "award") {
     if (requester !== user._id) throw new HttpError(403, "Only the requester can award this service");
+    if (request.cancelledAt) throw new HttpError(409, "This request was cancelled");
     const ctx = await requireMember(shipmentId, ["exporter"]);
     const { shipment } = ctx;
     const role = serviceRole[service];
     const userId = input.providerId;
     const bid = bids.find(b => b.providerId === userId && b.status === "quoted");
     if (!bid || shipment.status !== "active") throw new HttpError(409, "Offer unavailable");
+    if (input.amount != null && bid.amount !== input.amount) {
+      throw new HttpError(409, "The partner changed this offer. Review the new price before accepting.");
+    }
     const existing = await c.members.findOne({ shipmentId, userId });
     if (existing && existing.role !== role) throw new HttpError(409, "Provider has another role in this shipment");
     if (request.winner && request.winner !== userId) throw new HttpError(409, "An offer has already been selected");
@@ -128,7 +190,7 @@ export async function handleService(user: User, input: Action) {
         transitDays: bid.transitDays ?? null, validUntil: bid.validUntil ?? null,
       });
     }
-    const won = await c.requests.updateOne({ _id: request._id, winner: null }, { $set: { winner: userId } });
+    const won = await c.requests.updateOne(live, { $set: { winner: userId } });
     if (!won.modifiedCount && request.winner !== userId) throw new HttpError(409, "An offer has already been selected");
     // Replaying the same award repairs membership after an interrupted write.
     await c.members.updateOne({ shipmentId, userId, role },
@@ -141,6 +203,8 @@ export async function handleService(user: User, input: Action) {
     }
     return { message: "Offer accepted. The provider is in the shipment room." };
   }
+
+  // quote, decline and withdraw: a partner answering its own invitation.
   if (!(await c.shipments.findOne({ _id: shipmentId, status: "active" }, { projection: { _id: 1 } })) ||
     (service === "freight" && !(await bookingOpen(shipmentId)))) {
     throw new HttpError(409, "This request is closed");
@@ -149,14 +213,19 @@ export async function handleService(user: User, input: Action) {
     (!input.transitDays || !input.validUntil || input.validUntil <= new Date())) {
     throw new HttpError(400, "Provide transit days and a future expiry for freight");
   }
+  const revising = input.action === "quote" && bids.some(b => b.providerId === user._id && b.status === "quoted");
+  // A quote may be sent once or revised until an offer is chosen; declining is only for an unanswered invitation.
+  const from: Bid["status"][] = input.action === "quote" ? ["invited", "quoted"] : input.action === "decline" ? ["invited"] : ["quoted"];
   const response = input.action === "quote"
     ? { "bids.$.status": "quoted" as const, "bids.$.amount": input.amount, "bids.$.note": input.note,
       ...(service === "freight" ? { "bids.$.transitDays": input.transitDays, "bids.$.validUntil": input.validUntil } : {}) }
-    : { "bids.$.status": "declined" as const };
+    : { "bids.$.status": input.action === "decline" ? "declined" as const : "withdrawn" as const };
   const updated = await c.requests.updateOne({
-    _id: input.id, winner: null, bids: { $elemMatch: { providerId: user._id, status: "invited" } },
+    ...live, bids: { $elemMatch: { providerId: user._id, status: { $in: from } } },
   }, { $set: response });
   if (!updated.modifiedCount) throw new HttpError(409, "This invitation is unavailable");
-  await alertUsers([requester], services[service], "A provider responded to your request.");
-  return { message: "Response sent." };
+  const note = input.action === "withdraw" ? "A provider withdrew their quote."
+    : revising ? "A provider updated their quote." : "A provider responded to your request.";
+  await alertUsers([requester], services[service], note);
+  return { message: input.action === "withdraw" ? "Quote withdrawn." : revising ? "Quote updated." : "Response sent." };
 }

@@ -49,7 +49,14 @@ export const modes = {
   demoLogin: process.env.DEMO_LOGIN === "on",
   /** Supabase Storage + Realtime need the URL and the service key. */
   supabase: Boolean(env.supabaseUrl && env.supabaseServiceKey),
-  supabaseAuth: Boolean(env.supabaseUrl && env.supabaseAnonKey),
+  /**
+   * Supabase Auth takes over sign-in, sign-up and password reset. The anon key
+   * also powers browser Realtime, so SUPABASE_AUTH=off keeps ShipIt's own
+   * password sign-in while Storage and Realtime still use Supabase.
+   */
+  supabaseAuth: Boolean(
+    env.supabaseUrl && env.supabaseAnonKey && process.env.SUPABASE_AUTH?.trim().toLowerCase() !== "off",
+  ),
   resend: Boolean(env.resendKey),
   /** Gemini takes precedence when configured. Anthropic also requires its model ID. */
   ai: Boolean(env.geminiKey || (env.anthropicKey && env.aiModel)),
